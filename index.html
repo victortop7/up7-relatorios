@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UP7 Performance — Sistema de Relatórios</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Barlow+Condensed:wght@700;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      /* UP7 Performance — Design Tokens */
+      --bg: #050507; --surface: #0a0a0f; --surface-alt: #111118;
+      --border: #1a1a24; --border-light: #252535;
+      --text: #f0f0f8; --text-dim: #8080a0; --text-muted: #3a3a50;
+      /* Accent principal: vermelho UP7 */
+      --gold: #ff0000; --gold-dim: rgba(255,0,0,0.10);
+      --gold-glow: rgba(255,0,0,0.25);
+      --redb: #ff3333;
+      /* Métricas */
+      --green: #22c55e; --green-dim: rgba(34,197,94,0.10);
+      --blue: #3b82f6; --blue-dim: rgba(59,130,246,0.10);
+      --red: #ff0000; --red-dim: rgba(255,0,0,0.10);
+      --purple: #a855f7; --purple-dim: rgba(168,85,247,0.10);
+      /* Tipografia */
+      --mono: 'JetBrains Mono', monospace;
+      --head: 'Barlow Condensed', sans-serif;
+      --sans: 'Inter', sans-serif;
+      /* Clip-path chamfered (estilo cyberpunk UP7) */
+      --clip: polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));
+      --clip-lg: polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px));
+    }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    /* Grid background futurista */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(255,0,0,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,0,0,0.025) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none; z-index: 0;
+    }
+    /* Noise + vignette */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(255,0,0,0.06) 0%, transparent 60%),
+        radial-gradient(ellipse at 100% 100%, rgba(255,0,0,0.04) 0%, transparent 50%);
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ── Animações neon UP7 ── */
+    @keyframes neon {
+      0%,100% { text-shadow: 0 0 20px rgba(255,0,0,.7), 0 0 40px rgba(255,0,0,.4); }
+      50%      { text-shadow: 0 0 40px #ff0000, 0 0 80px rgba(255,0,0,.7), 0 0 120px rgba(255,0,0,.3); }
+    }
+    @keyframes glow {
+      0%,100% { box-shadow: 0 0 20px rgba(255,0,0,.25); }
+      50%      { box-shadow: 0 0 40px rgba(255,0,0,.5), 0 0 80px rgba(255,0,0,.15); }
+    }
+    @keyframes bdglow {
+      0%,100% { border-color: rgba(255,0,0,.3); }
+      50%      { border-color: rgba(255,0,0,.85); }
+    }
+    @keyframes scan {
+      0%   { transform: translateY(-100%); }
+      100% { transform: translateY(100vh); }
+    }
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); box-shadow: 0 0 6px #ff0000; }
+      50%      { opacity:.4; transform:scale(.7); box-shadow: 0 0 0px transparent; }
+    }
+    @keyframes fadeUp {
+      from { opacity:0; transform:translateY(12px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    /* Scan line sweep nos cards */
+    @keyframes sweep {
+      0%   { top: -2px; opacity: .5; }
+      100% { top: 100%; opacity: 0; }
+    }
+
+    /* ══════════════════════════════════
+       UPLOAD SCREEN
+    ══════════════════════════════════ */
+    #screen-upload {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 24px;
+      position: relative; z-index: 1;
+    }
+    /* Glow central na upload screen */
+    #screen-upload::before {
+      content: '';
+      position: absolute;
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(255,0,0,0.07) 0%, transparent 65%);
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    /* Logo UP7 */
+    .up7-logo-wrap { text-align: center; margin-bottom: 40px; position: relative; }
+    /* Coloque o src da sua logo aqui → <img class="up7-logo-img" src="logo.png"> */
+    .up7-logo-img { height: 110px; display: block; margin: 0 auto 12px; }
+    .up7-logo-text {
+      font-family: var(--head);
+      font-size: 42px;
+      font-weight: 900;
+      color: var(--red);
+      letter-spacing: 2px;
+      line-height: 1;
+      text-transform: uppercase;
+      animation: neon 3s ease-in-out infinite;
+    }
+    .up7-logo-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 5px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+    .up7-tagline {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-bottom: 40px;
+      text-align: center;
+      font-family: var(--mono);
+      letter-spacing: 0.06em;
+    }
+
+    /* Upload box */
+    .upload-box {
+      width: 100%; max-width: 560px;
+      background: var(--surface);
+      border: 2px dashed var(--border-light);
+      clip-path: var(--clip-lg);
+      padding: 48px 40px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    /* Scan line sweep */
+    .upload-box::before {
+      content: '';
+      position: absolute; left: 0; right: 0; height: 2px;
+      background: linear-gradient(to right, transparent, rgba(255,0,0,0.5), transparent);
+      animation: sweep 4s linear infinite;
+    }
+    .upload-box.drag-over {
+      border-color: var(--red);
+      background: rgba(255,0,0,0.04);
+      animation: bdglow 1s ease-in-out infinite;
+    }
+    .upload-box input[type="file"] {
+      position: absolute; inset: 0;
+      opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon { font-size: 44px; margin-bottom: 16px; }
+    .upload-title {
+      font-family: var(--head);
+      font-size: 26px; font-weight: 900;
+      text-transform: uppercase; letter-spacing: 1px;
+      color: var(--text); margin-bottom: 8px;
+    }
+    .upload-sub { font-size: 13px; color: var(--text-dim); margin-bottom: 24px; line-height: 1.6; }
+    .upload-formats { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .format-badge {
+      font-family: var(--mono); font-size: 11px;
+      padding: 4px 14px;
+      clip-path: polygon(0 0,calc(100% - 5px) 0,100% 5px,100% 100%,5px 100%,0 calc(100% - 5px));
+      border: 1px solid var(--border-light); color: var(--text-muted);
+    }
+    .format-badge.json { border-color: rgba(255,0,0,0.4); color: var(--red); background: rgba(255,0,0,0.06); }
+    .format-badge.xlsx { border-color: rgba(34,197,94,0.3); color: var(--green); }
+    .format-badge.csv  { border-color: rgba(59,130,246,0.3); color: var(--blue); }
+
+    .upload-divider {
+      display: flex; align-items: center; gap: 16px;
+      margin: 28px 0 20px; width: 100%; max-width: 560px;
+    }
+    .upload-divider::before, .upload-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+    .upload-divider span { font-family:var(--mono); font-size:11px; color:var(--text-muted); letter-spacing:0.1em; }
+
+    .upload-manual {
+      width: 100%; max-width: 560px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      clip-path: var(--clip-lg);
+      padding: 24px;
+    }
+    .upload-manual-title { font-size: 13px; font-weight: 600; color: var(--text-dim); margin-bottom: 12px; }
+    .json-input {
+      width: 100%; background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 14px; color: var(--text-dim);
+      font-family: var(--mono); font-size: 12px;
+      resize: vertical; min-height: 100px; outline: none;
+      transition: border-color 0.2s;
+    }
+    .json-input:focus { border-color: rgba(255,0,0,0.5); }
+
+    /* Botão UP7 — chamfered + neon glow */
+    .btn-carregar {
+      margin-top: 12px; width: 100%;
+      background: var(--red); color: #fff;
+      border: none;
+      clip-path: var(--clip);
+      padding: 14px;
+      font-family: var(--head); font-size: 16px; font-weight: 900;
+      letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer;
+      animation: glow 3s ease-in-out infinite;
+      transition: background 0.2s;
+    }
+    .btn-carregar:hover { background: var(--redb); }
+
+    .upload-error {
+      margin-top: 16px; padding: 12px 16px;
+      background: rgba(255,0,0,0.08); border: 1px solid rgba(255,0,0,0.4);
+      clip-path: var(--clip); font-family: var(--mono); font-size: 12px;
+      color: var(--red); display: none; max-width: 560px; width: 100%;
+      animation: bdglow 2s ease-in-out infinite;
+    }
+    .template-link {
+      margin-top: 20px; font-family: var(--mono); font-size: 11px;
+      color: var(--text-muted); cursor: pointer;
+      text-decoration: underline; text-underline-offset: 3px;
+    }
+    .template-link:hover { color: var(--red); }
+
+    .upload-loading {
+      margin-top: 16px; padding: 14px 20px;
+      background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3);
+      font-family: var(--mono); font-size: 12px; color: var(--blue);
+      display: none; max-width: 560px; width: 100%; text-align: center;
+    }
+    .upload-success {
+      margin-top: 16px; padding: 12px 16px;
+      background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.3);
+      font-family: var(--mono); font-size: 12px; color: var(--green);
+      display: none; max-width: 560px; width: 100%;
+    }
+
+
+    /* ══════════════════════════════════
+       REPORT SCREEN
+    ══════════════════════════════════ */
+    #screen-report { display: none; position: relative; z-index: 1; }
+    .page { max-width: 1100px; margin: 0 auto; padding: 40px 32px 80px; }
+
+    /* Topbar */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 36px; padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+    .topbar::after {
+      content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(to right, transparent, var(--red), transparent);
+    }
+    .topbar-logo { display: flex; align-items: center; gap: 12px; }
+    .topbar-logo-text {
+      font-family: var(--head); font-size: 22px; font-weight: 900;
+      color: var(--red); letter-spacing: 2px; text-transform: uppercase;
+      text-shadow: 0 0 12px rgba(255,0,0,0.5);
+    }
+    .topbar-logo-sub { font-family: var(--mono); font-size: 9px; letter-spacing: 3px; color: var(--text-dim); text-transform: uppercase; }
+    .topbar-actions { display: flex; gap: 8px; }
+    .btn-action {
+      font-family: var(--mono); font-size: 11px; padding: 8px 16px;
+      border: 1px solid var(--border-light); background: transparent;
+      color: var(--text-dim); cursor: pointer;
+      transition: all 0.15s; letter-spacing: 0.05em;
+      clip-path: polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));
+    }
+    .btn-action:hover { background: var(--surface-alt); color: var(--text); border-color: rgba(255,0,0,0.3); }
+    .btn-action.primary {
+      background: var(--red); color: #fff; border-color: transparent; font-weight: 700;
+      animation: glow 3s ease-in-out infinite;
+    }
+    .btn-action.primary:hover { background: var(--redb); }
+
+    /* Header */
+    .header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 48px; }
+    .agency-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--gold-dim); border: 1px solid rgba(255,0,0,0.3);
+      clip-path: polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));
+      padding: 4px 14px;
+      font-family: var(--mono); font-size: 10px;
+      color: var(--red); letter-spacing: 0.14em; text-transform: uppercase;
+      margin-bottom: 14px; font-weight: 700;
+      animation: bdglow 3s ease-in-out infinite;
+    }
+    .agency-badge::before {
+      content: ''; width: 6px; height: 6px;
+      background: var(--red); border-radius: 50%;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    .client-name {
+      font-family: var(--head); font-size: 52px; font-weight: 900;
+      letter-spacing: -0.5px; line-height: .95; margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+    .client-name span { color: var(--red); animation: neon 3s ease-in-out infinite; }
+    .report-subtitle { color: var(--text-dim); font-size: 14px; font-family: var(--mono); letter-spacing: 0.06em; }
+    .header-right { text-align: right; }
+    .period-label { font-family: var(--mono); font-size: 10px; color: var(--text-muted); letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 4px; }
+    .period-value { font-family: var(--mono); font-size: 15px; font-weight: 600; color: var(--red); }
+
+    /* Linha vermelha decorativa */
+    .rline { width: 50px; height: 3px; background: linear-gradient(to right,var(--red),transparent); margin: 12px 0 28px; }
+
+    /* Tabs */
+    .tabs-nav {
+      display: flex; gap: 2px; margin-bottom: 40px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 4px; width: fit-content;
+      clip-path: polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));
+    }
+    .tab-btn {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+      padding: 9px 22px; border: none; cursor: pointer;
+      background: transparent; color: var(--text-muted);
+      transition: background 0.18s, color 0.18s;
+      clip-path: polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));
+    }
+    .tab-btn:hover { color: var(--text-dim); }
+    .tab-btn.active { background: var(--red); color: #fff; font-weight: 700; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeUp 0.3s ease both; }
+
+    /* Section */
+    .section-title {
+      font-family: var(--mono); font-size: 10px;
+      letter-spacing: 0.18em; text-transform: uppercase;
+      color: var(--text-muted); margin-bottom: 16px;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .section-title::after { content:''; flex:1; height:1px; background:var(--border); }
+    .section { margin-bottom: 48px; }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 48px; }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border);
+      clip-path: var(--clip);
+      padding: 24px 20px; position: relative; overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .kpi-card:hover { border-color: rgba(255,0,0,0.3); }
+    /* Scan sweep nos cards */
+    .kpi-card::after {
+      content: ''; position: absolute; left:0; right:0; height:1px;
+      background: linear-gradient(to right,transparent,rgba(255,0,0,0.3),transparent);
+      animation: sweep 6s linear infinite;
+    }
+    .kpi-card::before {
+      content: ''; position: absolute;
+      top: 0; left: 0; right: 0; height: 2px;
+    }
+    .kpi-card.gold::before { background: var(--red); box-shadow: 0 0 8px rgba(255,0,0,0.6); }
+    .kpi-card.green::before { background: var(--green); box-shadow: 0 0 8px rgba(34,197,94,0.6); }
+    .kpi-card.blue::before { background: var(--blue); box-shadow: 0 0 8px rgba(59,130,246,0.6); }
+    .kpi-card.purple::before { background: var(--purple); box-shadow: 0 0 8px rgba(168,85,247,0.6); }
+    .kpi-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; }
+    .kpi-value { font-family: var(--mono); font-size: 28px; font-weight: 700; line-height: 1; margin-bottom: 8px; }
+    .kpi-card.gold .kpi-value { color: var(--red); text-shadow: 0 0 16px rgba(255,0,0,0.4); }
+    .kpi-card.green .kpi-value { color: var(--green); text-shadow: 0 0 12px rgba(34,197,94,0.4); }
+    .kpi-card.blue .kpi-value { color: var(--blue); text-shadow: 0 0 12px rgba(59,130,246,0.4); }
+    .kpi-card.purple .kpi-value { color: var(--purple); text-shadow: 0 0 12px rgba(168,85,247,0.4); }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); }
+    .kpi-sub strong { color: var(--text-dim); }
+
+    /* Best month */
+    .best-month-banner {
+      background: linear-gradient(135deg,var(--gold-dim),transparent);
+      border: 1px solid rgba(255,0,0,0.3);
+      clip-path: var(--clip-lg);
+      padding: 24px 28px; display: flex; align-items: center;
+      justify-content: space-between; margin-bottom: 48px;
+      animation: bdglow 4s ease-in-out infinite;
+      position: relative; overflow: hidden;
+    }
+    .best-month-banner::before {
+      content: ''; position: absolute; top:0; left:0; right:0; height:2px;
+      background: linear-gradient(to right,transparent,var(--red),transparent);
+    }
+    .best-month-tag { font-family: var(--mono); font-size: 10px; letter-spacing: 0.15em; color: var(--red); text-transform: uppercase; margin-bottom: 6px; font-weight: 700; }
+    .best-month-title { font-family: var(--head); font-size: 26px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; }
+    .best-month-title span { color: var(--red); }
+    .best-month-stats { display: flex; gap: 40px; }
+    .best-stat-val { font-family: var(--mono); font-size: 28px; font-weight: 700; color: var(--red); text-shadow: 0 0 14px rgba(255,0,0,0.5); }
+    .best-stat-label { font-size: 12px; color: var(--text-muted); }
+
+    /* Charts */
+    .chart-card {
+      background: var(--surface); border: 1px solid var(--border);
+      clip-path: var(--clip-lg);
+      padding: 28px 24px; position: relative; overflow: hidden;
+    }
+    .chart-card::before {
+      content: ''; position: absolute; top:0; left:0; right:0; height:2px;
+      background: linear-gradient(to right,var(--red),transparent);
+    }
+    .chart-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+    .chart-title { font-family: var(--head); font-size: 20px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; color: var(--text); }
+    .chart-note { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+
+    /* Two col */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+    /* Produtos */
+    .produtos-list { display: flex; flex-direction: column; gap: 10px; }
+    .produto-item { display: flex; flex-direction: column; gap: 6px; }
+    .produto-meta { display: flex; justify-content: space-between; align-items: center; }
+    .produto-name { font-size: 13px; color: var(--text); font-weight: 500; flex: 1; padding-right: 12px; }
+    .produto-stats { display: flex; gap: 16px; font-family: var(--mono); font-size: 12px; }
+    .produto-faturamento { color: var(--red); font-weight: 600; text-shadow: 0 0 8px rgba(255,0,0,0.4); }
+    .produto-vendas { color: var(--text-muted); }
+    .produto-bar-bg { height: 3px; background: var(--border); overflow: hidden; }
+    .produto-bar-fill { height: 100%; background: linear-gradient(90deg,var(--red),rgba(255,0,0,.3)); box-shadow: 0 0 6px rgba(255,0,0,0.5); }
+    .produto-rank { font-family: var(--mono); font-size: 11px; color: var(--text-muted); min-width: 20px; margin-right: 8px; }
+
+    /* Insights */
+    .insight-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    .insight-card { background: var(--surface); border: 1px solid var(--border); clip-path: var(--clip); padding: 24px; overflow: hidden; position: relative; }
+    .insight-card.featured { background: linear-gradient(135deg,rgba(255,0,0,.07),var(--surface)); border-color: rgba(255,0,0,.3); grid-column: span 2; animation: bdglow 4s ease-in-out infinite; }
+    .insight-icon { font-size: 28px; margin-bottom: 12px; display: block; }
+    .insight-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; }
+    .insight-value { font-family: var(--mono); font-size: 30px; font-weight: 700; color: var(--red); line-height: 1; margin-bottom: 8px; text-shadow: 0 0 16px rgba(255,0,0,0.4); }
+    .insight-desc { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+    .insight-desc strong { color: var(--text); }
+
+    /* Motivos */
+    .motivos-list { display: flex; flex-direction: column; gap: 10px; }
+    .motivo-item { display: flex; flex-direction: column; gap: 5px; }
+    .motivo-meta { display: flex; justify-content: space-between; }
+    .motivo-name { font-size: 13px; color: var(--text-dim); }
+    .motivo-val { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+    .motivo-bar-bg { height: 3px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .motivo-bar-fill { height: 100%; border-radius: 3px; background: var(--red); opacity: 0.6; }
+
+    /* Decisões */
+    .decisoes-intro { background: linear-gradient(135deg,rgba(245,200,66,.07),var(--surface)); border: 1px solid rgba(245,200,66,.2); border-radius: 16px; padding: 24px 28px; margin-bottom: 28px; display: flex; gap: 20px; align-items: center; }
+    .decisoes-intro-icon { font-size: 36px; flex-shrink: 0; }
+    .decisoes-intro-title { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+    .decisoes-intro-desc { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+    .decisoes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .decisao-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 26px 24px; display: flex; flex-direction: column; gap: 14px; position: relative; overflow: hidden; }
+    .decisao-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 16px 0 0 16px; }
+    .decisao-card.urgente::before { background: var(--red); }
+    .decisao-card.oportunidade::before { background: var(--gold); }
+    .decisao-card.crescimento::before { background: var(--green); }
+    .decisao-card.processo::before { background: var(--blue); }
+    .decisao-card.premium::before { background: var(--purple); }
+    .decisao-header { display: flex; align-items: center; gap: 10px; }
+    .decisao-tipo { font-family: var(--mono); font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; padding: 3px 10px; border-radius: 20px; font-weight: 600; }
+    .decisao-card.urgente .decisao-tipo { background: var(--red-dim); color: var(--red); }
+    .decisao-card.oportunidade .decisao-tipo { background: var(--gold-dim); color: var(--gold); }
+    .decisao-card.crescimento .decisao-tipo { background: var(--green-dim); color: var(--green); }
+    .decisao-card.processo .decisao-tipo { background: var(--blue-dim); color: var(--blue); }
+    .decisao-card.premium .decisao-tipo { background: var(--purple-dim); color: var(--purple); }
+    .decisao-icon { font-size: 20px; }
+    .decisao-titulo { font-size: 15px; font-weight: 600; color: var(--text); line-height: 1.3; }
+    .decisao-contexto { font-size: 13px; color: var(--text-dim); line-height: 1.65; border-left: 2px solid var(--border-light); padding-left: 12px; }
+    .decisao-contexto strong { color: var(--text); }
+    .decisao-acoes { display: flex; flex-direction: column; gap: 7px; }
+    .decisao-acao { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--text-dim); line-height: 1.5; }
+    .decisao-acao::before { content: '→'; font-family: var(--mono); font-size: 12px; color: var(--text-muted); flex-shrink: 0; margin-top: 1px; }
+    .decisao-impacto { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; background: var(--surface-alt); border: 1px solid var(--border); }
+    .decisao-impacto-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; color: var(--text-muted); text-transform: uppercase; }
+    .decisao-impacto-val { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+    .decisao-card.urgente .decisao-impacto-val { color: var(--red); }
+    .decisao-card.oportunidade .decisao-impacto-val { color: var(--gold); }
+    .decisao-card.crescimento .decisao-impacto-val { color: var(--green); }
+    .decisao-card.processo .decisao-impacto-val { color: var(--blue); }
+    .decisao-card.premium .decisao-impacto-val { color: var(--purple); }
+    .prioridade-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-muted); margin: 28px 0 12px; }
+
+    /* Diagnóstico */
+    .diag-alerta { background: linear-gradient(135deg,rgba(239,68,68,.10),var(--surface)); border: 1px solid rgba(239,68,68,.30); border-radius: 16px; padding: 24px 28px; margin-bottom: 28px; display: flex; gap: 20px; align-items: center; }
+    .diag-alerta-icon { font-size: 36px; flex-shrink: 0; }
+    .diag-alerta-title { font-size: 17px; font-weight: 600; color: var(--red); margin-bottom: 6px; }
+    .diag-alerta-desc { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+    .diag-alerta-desc strong { color: var(--text); }
+    .diag-lucro-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 28px; }
+    .diag-lucro-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 18px; position: relative; overflow: hidden; }
+    .diag-lucro-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; border-radius: 14px 14px 0 0; background: var(--green); }
+    .diag-lucro-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; }
+    .diag-lucro-val { font-family: var(--mono); font-size: 24px; font-weight: 700; color: var(--green); line-height: 1; margin-bottom: 6px; }
+    .diag-lucro-sub { font-size: 12px; color: var(--text-muted); }
+    .diag-lucro-sub strong { color: var(--text-dim); }
+    .diag-risco-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 28px; }
+    .diag-risco-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 26px 24px; }
+    .diag-risco-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+    .diag-risco-icon { font-size: 22px; }
+    .diag-risco-title { font-size: 15px; font-weight: 600; }
+    .diag-risco-scenario { display: flex; flex-direction: column; gap: 10px; }
+    .diag-scenario-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 8px; background: var(--surface-alt); border: 1px solid var(--border); }
+    .diag-scenario-label { font-size: 13px; color: var(--text-dim); }
+    .diag-scenario-val { font-family: var(--mono); font-size: 13px; font-weight: 600; }
+    .val-green { color: var(--green); } .val-red { color: var(--red); } .val-gold { color: var(--gold); }
+    .diag-risco-nota { margin-top: 14px; font-size: 12px; color: var(--text-muted); line-height: 1.5; border-left: 2px solid var(--border-light); padding-left: 10px; }
+    .diag-risco-nota strong { color: var(--text-dim); }
+    .diag-veredicto { background: linear-gradient(135deg,rgba(34,197,94,.09),var(--surface)); border: 1px solid rgba(34,197,94,.28); border-radius: 16px; padding: 28px 32px; margin-bottom: 28px; }
+    .diag-veredicto-title { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--green); margin-bottom: 10px; }
+    .diag-veredicto-text { font-size: 20px; font-weight: 700; line-height: 1.4; margin-bottom: 14px; }
+    .diag-veredicto-text span { color: var(--green); }
+    .diag-veredicto-desc { font-size: 14px; color: var(--text-dim); line-height: 1.7; }
+    .diag-veredicto-desc strong { color: var(--text); }
+    .diag-escala-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+    .diag-escala-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px 20px; text-align: center; }
+    .diag-escala-card.destaque { background: linear-gradient(135deg,rgba(245,200,66,.08),var(--surface)); border-color: rgba(245,200,66,.3); }
+    .diag-escala-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 12px; }
+    .diag-escala-vendas { font-family: var(--mono); font-size: 28px; font-weight: 700; margin-bottom: 4px; }
+    .diag-escala-vendas-label { font-size: 11px; color: var(--text-muted); margin-bottom: 14px; }
+    .diag-escala-lucro { font-family: var(--mono); font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .diag-escala-lucro-label { font-size: 11px; color: var(--text-muted); }
+    .diag-escala-badge { display: inline-block; margin-top: 12px; font-family: var(--mono); font-size: 10px; padding: 3px 10px; border-radius: 20px; }
+
+    /* Footer */
+    .footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .footer-agency { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+    .footer-agency strong { color: var(--gold); }
+    .footer-date { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+
+    /* Print */
+    @media print {
+      #screen-upload { display: none !important; }
+      #screen-report { display: block !important; }
+      .topbar { display: none; }
+      .tabs-nav { display: none; }
+      .tab-panel { display: block !important; page-break-after: always; }
+      body { background: white; color: black; }
+    }
+
+    @media (max-width: 800px) {
+      .kpi-grid { grid-template-columns: repeat(2,1fr); }
+      .two-col, .decisoes-grid, .diag-risco-grid { grid-template-columns: 1fr; }
+      .insight-grid { grid-template-columns: 1fr; }
+      .insight-card.featured { grid-column: span 1; }
+      .best-month-banner { flex-direction: column; gap: 20px; }
+      .client-name { font-size: 30px; }
+      .diag-lucro-grid { grid-template-columns: repeat(2,1fr); }
+      .diag-escala-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ══════════════════════════════════
+       AUTH SCREENS
+    ══════════════════════════════════ */
+    .auth-screen {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 24px;
+      position: relative; z-index: 1;
+    }
+    .auth-screen::before {
+      content: '';
+      position: absolute;
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(255,0,0,0.07) 0%, transparent 65%);
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .auth-card {
+      width: 100%; max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border-light);
+      clip-path: var(--clip-lg);
+      padding: 36px 32px;
+      position: relative;
+      overflow: hidden;
+    }
+    .auth-card::before {
+      content: '';
+      position: absolute; left: 0; right: 0; height: 2px;
+      top: 0;
+      background: linear-gradient(to right, transparent, var(--red), transparent);
+    }
+    .auth-title {
+      font-family: var(--head);
+      font-size: 28px; font-weight: 900;
+      text-transform: uppercase; letter-spacing: 2px;
+      color: var(--text); margin-bottom: 4px;
+    }
+    .auth-sub {
+      font-family: var(--mono);
+      font-size: 11px; color: var(--text-muted);
+      letter-spacing: 0.08em; margin-bottom: 28px;
+    }
+    .auth-field { margin-bottom: 16px; }
+    .auth-label {
+      display: block;
+      font-family: var(--mono); font-size: 10px;
+      color: var(--text-dim); letter-spacing: 0.15em;
+      text-transform: uppercase; margin-bottom: 6px;
+    }
+    .auth-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border-light);
+      padding: 12px 14px;
+      color: var(--text);
+      font-family: var(--mono); font-size: 13px;
+      outline: none;
+      transition: border-color 0.2s;
+      clip-path: polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));
+    }
+    .auth-input:focus { border-color: rgba(255,0,0,0.5); }
+    .auth-input::placeholder { color: var(--text-muted); }
+    .btn-auth {
+      width: 100%; margin-top: 8px;
+      background: var(--red); color: #fff;
+      border: none;
+      clip-path: var(--clip);
+      padding: 14px;
+      font-family: var(--head); font-size: 16px; font-weight: 900;
+      letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer;
+      animation: glow 3s ease-in-out infinite;
+      transition: background 0.2s;
+    }
+    .btn-auth:hover { background: var(--redb); }
+    .btn-auth:disabled { opacity: 0.5; cursor: not-allowed; animation: none; }
+    .auth-link {
+      text-align: center; margin-top: 20px;
+      font-family: var(--mono); font-size: 11px;
+      color: var(--text-muted);
+    }
+    .auth-link a {
+      color: var(--red); cursor: pointer;
+      text-decoration: underline; text-underline-offset: 3px;
+    }
+    .auth-link a:hover { color: var(--redb); }
+    .auth-msg {
+      margin-top: 16px; padding: 12px 14px;
+      font-family: var(--mono); font-size: 12px;
+      clip-path: polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));
+      display: none;
+    }
+    .auth-msg.error   { background: rgba(255,0,0,0.08);    border: 1px solid rgba(255,0,0,0.35);    color: var(--red); }
+    .auth-msg.success { background: rgba(34,197,94,0.08);  border: 1px solid rgba(34,197,94,0.3);   color: var(--green); }
+    .auth-msg.info    { background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3);  color: var(--blue); }
+    .auth-divider {
+      display: flex; align-items: center; gap: 12px; margin: 20px 0;
+    }
+    .auth-divider::before, .auth-divider::after { content:''; flex:1; height:1px; background:var(--border); }
+    .auth-divider span { font-family:var(--mono); font-size:10px; color:var(--text-muted); letter-spacing:0.1em; }
+
+    /* Topbar user badge (in upload screen after login) */
+    .user-topbar {
+      position: fixed; top: 0; right: 0; left: 0;
+      display: flex; align-items: center; justify-content: flex-end;
+      padding: 12px 24px;
+      background: linear-gradient(to bottom, rgba(5,5,7,0.95), transparent);
+      z-index: 100; gap: 12px;
+    }
+    .user-badge {
+      font-family: var(--mono); font-size: 11px;
+      color: var(--text-dim); letter-spacing: 0.05em;
+    }
+    .btn-logout {
+      font-family: var(--mono); font-size: 11px; padding: 6px 14px;
+      border: 1px solid var(--border-light); background: transparent;
+      color: var(--text-dim); cursor: pointer;
+      transition: all 0.15s;
+      clip-path: polygon(0 0,calc(100% - 5px) 0,100% 5px,100% 100%,5px 100%,0 calc(100% - 5px));
+    }
+    .btn-logout:hover { border-color: rgba(255,0,0,0.4); color: var(--red); }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════
+     AUTH SCREENS
+══════════════════════════════════ -->
+
+<!-- LOGIN -->
+<div id="screen-login" class="auth-screen" style="display:none">
+  <div class="up7-logo-wrap">
+    <img class="up7-logo-img" src="logo/logo.png" alt="UP7 Performance">
+  </div>
+  <div class="auth-card">
+    <div class="auth-title">Entrar</div>
+    <div class="auth-sub">// acesso ao sistema de relatórios</div>
+    <div class="auth-field">
+      <label class="auth-label" for="login-email">Email</label>
+      <input class="auth-input" id="login-email" type="email" placeholder="seu@email.com" />
+    </div>
+    <div class="auth-field">
+      <label class="auth-label" for="login-password">Senha</label>
+      <input class="auth-input" id="login-password" type="password" placeholder="••••••••" />
+    </div>
+    <button class="btn-auth" id="btn-login" onclick="doLogin()">Entrar</button>
+    <div class="auth-msg" id="login-msg"></div>
+    <div class="auth-link"><a onclick="showScreen('screen-forgot')">Esqueci minha senha</a></div>
+    <div class="auth-divider"><span>novo por aqui?</span></div>
+    <div class="auth-link"><a onclick="showScreen('screen-register')">Criar conta</a></div>
+  </div>
+</div>
+
+<!-- REGISTER -->
+<div id="screen-register" class="auth-screen" style="display:none">
+  <div class="up7-logo-wrap">
+    <img class="up7-logo-img" src="logo/logo.png" alt="UP7 Performance">
+  </div>
+  <div class="auth-card">
+    <div class="auth-title">Criar conta</div>
+    <div class="auth-sub">// cadastro no sistema UP7 Relatórios</div>
+    <div class="auth-field">
+      <label class="auth-label" for="reg-name">Nome</label>
+      <input class="auth-input" id="reg-name" type="text" placeholder="Seu nome" />
+    </div>
+    <div class="auth-field">
+      <label class="auth-label" for="reg-email">Email</label>
+      <input class="auth-input" id="reg-email" type="email" placeholder="seu@email.com" />
+    </div>
+    <div class="auth-field">
+      <label class="auth-label" for="reg-password">Senha</label>
+      <input class="auth-input" id="reg-password" type="password" placeholder="mínimo 6 caracteres" />
+    </div>
+    <button class="btn-auth" id="btn-register" onclick="doRegister()">Criar conta</button>
+    <div class="auth-msg" id="register-msg"></div>
+    <div class="auth-link"><a onclick="showScreen('screen-login')">Já tenho conta — Entrar</a></div>
+  </div>
+</div>
+
+<!-- FORGOT PASSWORD -->
+<div id="screen-forgot" class="auth-screen" style="display:none">
+  <div class="up7-logo-wrap">
+    <img class="up7-logo-img" src="logo/logo.png" alt="UP7 Performance">
+  </div>
+  <div class="auth-card">
+    <div class="auth-title">Recuperar senha</div>
+    <div class="auth-sub">// enviaremos um token via WhatsApp</div>
+    <div class="auth-field">
+      <label class="auth-label" for="forgot-email">Email cadastrado</label>
+      <input class="auth-input" id="forgot-email" type="email" placeholder="seu@email.com" />
+    </div>
+    <button class="btn-auth" id="btn-forgot" onclick="doForgot()">Enviar token</button>
+    <div class="auth-msg" id="forgot-msg"></div>
+    <div class="auth-link"><a onclick="showScreen('screen-reset')">Já tenho o token</a></div>
+    <div class="auth-divider"><span>ou</span></div>
+    <div class="auth-link"><a onclick="showScreen('screen-login')">Voltar para o login</a></div>
+  </div>
+</div>
+
+<!-- RESET PASSWORD -->
+<div id="screen-reset" class="auth-screen" style="display:none">
+  <div class="up7-logo-wrap">
+    <img class="up7-logo-img" src="logo/logo.png" alt="UP7 Performance">
+  </div>
+  <div class="auth-card">
+    <div class="auth-title">Nova senha</div>
+    <div class="auth-sub">// cole o token recebido e defina a nova senha</div>
+    <div class="auth-field">
+      <label class="auth-label" for="reset-token">Token de recuperação</label>
+      <input class="auth-input" id="reset-token" type="text" placeholder="Token recebido pelo WhatsApp" />
+    </div>
+    <div class="auth-field">
+      <label class="auth-label" for="reset-password">Nova senha</label>
+      <input class="auth-input" id="reset-password" type="password" placeholder="mínimo 6 caracteres" />
+    </div>
+    <button class="btn-auth" id="btn-reset" onclick="doReset()">Redefinir senha</button>
+    <div class="auth-msg" id="reset-msg"></div>
+    <div class="auth-link"><a onclick="showScreen('screen-login')">Voltar para o login</a></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     UPLOAD SCREEN
+══════════════════════════════════ -->
+<div id="screen-upload" style="display:none">
+  <!-- Topbar do usuário logado -->
+  <div style="position:fixed;top:0;left:0;right:0;z-index:100;display:flex;align-items:center;justify-content:flex-end;padding:12px 24px;background:rgba(5,5,7,0.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);">
+    <span style="font-family:var(--mono);font-size:12px;color:var(--text-dim);margin-right:16px;" id="topbar-username"></span>
+    <button class="btn-logout" onclick="doLogout()">Sair</button>
+  </div>
+  <div style="height:56px"></div>
+
+  <div class="up7-logo-wrap">
+    <img class="up7-logo-img" src="logo/logo.png" alt="UP7 Performance">
+  </div>
+  <div class="up7-tagline">// sistema de relatórios de clientes</div>
+
+  <div class="upload-box" id="drop-zone">
+    <input type="file" id="file-input" accept=".json,.xlsx,.xls,.csv" />
+    <div class="upload-icon">📂</div>
+    <div class="upload-title">Arraste o arquivo aqui</div>
+    <div class="upload-sub">ou clique para selecionar do computador</div>
+    <div class="upload-formats">
+      <span class="format-badge json">JSON</span>
+      <span class="format-badge xlsx">XLSX</span>
+      <span class="format-badge csv">CSV</span>
+    </div>
+  </div>
+
+  <div class="upload-divider"><span>ou cole o JSON manualmente</span></div>
+
+  <div class="upload-manual">
+    <div class="upload-manual-title">Colar JSON do cliente</div>
+    <textarea class="json-input" id="json-input" placeholder='{ "overview": { "faturamento_total": 703284, ... } }'></textarea>
+    <button class="btn-carregar" onclick="loadFromTextarea()">Gerar Relatório</button>
+  </div>
+
+  <div class="upload-loading" id="upload-loading">⏳ Lendo arquivo...</div>
+  <div class="upload-success" id="upload-success"></div>
+  <div class="upload-error" id="upload-error"></div>
+
+  <div class="template-link" onclick="downloadTemplate()">Baixar template JSON / XLSX de exemplo</div>
+</div>
+
+<!-- ══════════════════════════════════
+     REPORT SCREEN
+══════════════════════════════════ -->
+<div id="screen-report">
+<div class="page">
+
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="topbar-logo">
+      <img src="logo/logo.png" alt="UP7 Performance" style="height:36px">
+      <div>
+        <div class="topbar-logo-text">UP7</div>
+        <div class="topbar-logo-sub">Performance</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn-action" onclick="goBack()">← Novo relatório</button>
+      <button class="btn-action primary" onclick="window.print()">Imprimir / PDF</button>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="header">
+    <div>
+      <div class="agency-badge">UP7 Performance</div>
+      <h1 class="client-name" id="r-nome">Cliente <span id="r-nome-span"></span></h1>
+      <p class="report-subtitle">// relatório de performance digital • CRM</p>
+      <div class="rline"></div>
+    </div>
+    <div class="header-right">
+      <div class="period-label">Período analisado</div>
+      <div class="period-value" id="r-periodo">—</div>
+    </div>
+  </header>
+
+  <!-- Tabs -->
+  <nav class="tabs-nav">
+    <button class="tab-btn active" onclick="switchTab('performance',this)">Performance</button>
+    <button class="tab-btn" onclick="switchTab('decisoes',this)">Tomadas de Decisão</button>
+    <button class="tab-btn" onclick="switchTab('diagnostico',this)">Diagnóstico Financeiro</button>
+  </nav>
+
+  <!-- ── TAB: PERFORMANCE ── -->
+  <div class="tab-panel active" id="tab-performance">
+
+    <div class="kpi-grid">
+      <div class="kpi-card gold"><div class="kpi-label">Faturamento Gerado</div><div class="kpi-value" id="kpi-fat">—</div><div class="kpi-sub" id="kpi-fat-sub"></div></div>
+      <div class="kpi-card green"><div class="kpi-label">Leads Captados</div><div class="kpi-value" id="kpi-leads">—</div><div class="kpi-sub" id="kpi-leads-sub"></div></div>
+      <div class="kpi-card blue"><div class="kpi-label">Vendas Fechadas</div><div class="kpi-value" id="kpi-vendas">—</div><div class="kpi-sub" id="kpi-vendas-sub"></div></div>
+      <div class="kpi-card purple"><div class="kpi-label">Ticket Médio</div><div class="kpi-value" id="kpi-ticket">—</div><div class="kpi-sub">por venda fechada</div></div>
+    </div>
+
+    <div class="best-month-banner">
+      <div>
+        <div class="best-month-tag">⭐ Melhor mês da história</div>
+        <div class="best-month-title"><span id="r-melhor-mes">—</span> — recorde absoluto</div>
+      </div>
+      <div class="best-month-stats">
+        <div><div class="best-stat-val" id="r-melhor-fat">—</div><div class="best-stat-label">faturamento</div></div>
+        <div><div class="best-stat-val" id="r-melhor-vendas">—</div><div class="best-stat-label">vendas</div></div>
+        <div><div class="best-stat-val" id="r-melhor-leads">—</div><div class="best-stat-label">leads captados</div></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Evolução mensal</div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Faturamento & Leads por mês</div><div class="chart-note" id="r-range-note">—</div></div>
+        <div style="height:280px"><canvas id="chartFaturamento"></canvas></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Máquina de Leads</div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Leads captados mês a mês</div><div class="chart-note" id="r-leads-range">—</div></div>
+        <div style="height:200px"><canvas id="chartLeads"></canvas></div>
+      </div>
+    </div>
+
+    <div class="two-col section">
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Top Celulares Vendidos</div><div class="chart-note">por faturamento</div></div>
+        <div class="produtos-list" id="produtos-list"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Melhores Dias da Semana</div><div class="chart-note">por volume de vendas</div></div>
+        <div style="height:280px"><canvas id="chartDias"></canvas></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Insights estratégicos</div>
+      <div class="insight-grid" id="insights-grid"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Oportunidade de melhoria — Leads perdidos</div>
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Por que leads não converteram?</div><div class="chart-note">análise de objeções registradas</div></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:8px">
+          <div class="motivos-list" id="motivos-list"></div>
+          <div style="height:220px"><canvas id="chartMotivos"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /tab-performance -->
+
+  <!-- ── TAB: DECISÕES ── -->
+  <div class="tab-panel" id="tab-decisoes">
+    <div class="decisoes-intro">
+      <div class="decisoes-intro-icon">🧭</div>
+      <div>
+        <div class="decisoes-intro-title">Plano de ação baseado nos dados</div>
+        <div class="decisoes-intro-desc">Cada decisão abaixo foi derivada diretamente dos resultados do CRM. São ações concretas para aumentar conversão, receita e eficiência.</div>
+      </div>
+    </div>
+    <div id="decisoes-content"></div>
+  </div>
+
+  <!-- ── TAB: DIAGNÓSTICO ── -->
+  <div class="tab-panel" id="tab-diagnostico">
+    <div class="diag-alerta">
+      <div class="diag-alerta-icon">⚠️</div>
+      <div>
+        <div class="diag-alerta-title">Análise de impacto: o que acontece se encerrar a parceria?</div>
+        <div class="diag-alerta-desc" id="diag-intro-desc">—</div>
+      </div>
+    </div>
+    <div class="section-title">Lucro líquido atual</div>
+    <div class="diag-lucro-grid" id="diag-lucro-grid"></div>
+    <div class="section">
+      <div class="chart-card">
+        <div class="chart-header"><div class="chart-title">Lucro líquido estimado por mês</div><div class="chart-note" id="diag-ticket-note">—</div></div>
+        <div style="height:220px"><canvas id="chartLucro"></canvas></div>
+      </div>
+    </div>
+    <div class="section-title">Análise de risco — cenários se encerrar a parceria</div>
+    <div class="diag-risco-grid" id="diag-risco-grid"></div>
+    <div class="diag-veredicto">
+      <div class="diag-veredicto-title">Veredicto financeiro</div>
+      <div class="diag-veredicto-text">A agência <span>já se paga</span> — e sobra muito.</div>
+      <div class="diag-veredicto-desc" id="diag-veredicto-desc">—</div>
+    </div>
+    <div class="section-title">E se escalar? — projeção de lucro por meta de vendas</div>
+    <div class="diag-escala-grid" id="diag-escala-grid"></div>
+    <div style="margin-top:16px;padding:16px 20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;">
+      <span style="font-family:var(--mono);font-size:11px;color:var(--text-muted)" id="diag-nota-rodape">—</span>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-agency">Produzido por <strong>UP7 Performance</strong></div>
+    <div class="footer-date" id="footer-date"></div>
+  </footer>
+
+</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════════════
+const LUCRO_MIN = 120;
+const LUCRO_MAX = 150;
+const LUCRO_AVG = (LUCRO_MIN + LUCRO_MAX) / 2;
+
+const COLORS = {
+  gold: '#f5c842', green: '#22c55e', blue: '#3b82f6',
+  red: '#ef4444', purple: '#a855f7', border: '#1e1e28',
+  text: '#e8e8f0', dim: '#8888a0', muted: '#44445a',
+};
+
+Chart.defaults.color = COLORS.dim;
+Chart.defaults.borderColor = COLORS.border;
+Chart.defaults.font.family = "'JetBrains Mono', monospace";
+Chart.defaults.font.size = 11;
+
+let charts = {};
+
+// ═══════════════════════════════════════════════════════
+// UPLOAD
+// ═══════════════════════════════════════════════════════
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) handleFile(e.target.files[0]);
+  // reseta o input para aceitar o mesmo arquivo novamente
+  e.target.value = '';
+});
+
+function setLoading(on) {
+  document.getElementById('upload-loading').style.display = on ? 'block' : 'none';
+}
+function showSuccess(msg) {
+  const el = document.getElementById('upload-success');
+  el.textContent = '✓ ' + msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 4000);
+}
+function showError(msg) {
+  setLoading(false);
+  const el = document.getElementById('upload-error');
+  el.textContent = '⚠ ' + msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 8000);
+}
+
+function handleFile(file) {
+  setLoading(true);
+  const ext = file.name.split('.').pop().toLowerCase();
+  showSuccess('Arquivo recebido: ' + file.name);
+
+  if (ext === 'json') {
+    const reader = new FileReader();
+    reader.onerror = () => showError('Erro ao ler o arquivo.');
+    reader.onload = e => { setLoading(false); processJSON(e.target.result); };
+    reader.readAsText(file, 'UTF-8');
+
+  } else if (ext === 'xlsx' || ext === 'xls') {
+    const reader = new FileReader();
+    reader.onerror = () => showError('Erro ao ler o arquivo XLSX.');
+    reader.onload = e => {
+      setLoading(false);
+      try {
+        if (typeof XLSX === 'undefined') {
+          showError('Biblioteca XLSX não carregou. Verifique sua conexão com a internet e recarregue a página.');
+          return;
+        }
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true });
+        showSuccess('XLSX lido: ' + wb.SheetNames.length + ' aba(s) — ' + wb.SheetNames.join(', '));
+        handleWorkbook(wb);
+      } catch(err) {
+        showError('Erro ao processar XLSX: ' + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+
+  } else if (ext === 'csv') {
+    const reader = new FileReader();
+    reader.onerror = () => showError('Erro ao ler o CSV.');
+    reader.onload = e => {
+      setLoading(false);
+      try {
+        if (!e.target.result || !e.target.result.trim()) {
+          showError('Arquivo CSV vazio.'); return;
+        }
+        const wb = XLSX.read(e.target.result, { type: 'string', cellDates: true });
+        handleWorkbook(wb);
+      } catch(err) {
+        showError('Erro ao processar CSV: ' + err.message);
+      }
+    };
+    reader.readAsText(file, 'UTF-8');
+
+  } else {
+    setLoading(false);
+    showError('Formato não suportado. Use JSON, XLSX ou CSV.');
+  }
+}
+
+function handleWorkbook(wb) {
+  const sheetNames = wb.SheetNames.map(s => s.toLowerCase());
+
+  // Verifica se tem as abas do template UP7
+  const hasTemplate = sheetNames.includes('overview') || sheetNames.includes('faturamento_mensal');
+
+  if (!hasTemplate) {
+    showError(
+      'Formato não reconhecido. O XLSX precisa ter as abas: overview, faturamento_mensal, leads_mensais, dias_semana, top_produtos, motivos_perda. Baixe o template de exemplo.'
+    );
+    return;
+  }
+
+  const data = xlsxTemplateToData(wb);
+  renderReport(data);
+}
+
+function xlsxTemplateToData(wb) {
+  function sheetToArray(name) {
+    const found = wb.SheetNames.find(s => s.toLowerCase() === name.toLowerCase());
+    if (!found) return [];
+    return XLSX.utils.sheet_to_json(wb.Sheets[found], { defval: '' });
+  }
+  function sheetToKV(name) {
+    const found = wb.SheetNames.find(s => s.toLowerCase() === name.toLowerCase());
+    if (!found) return {};
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[found], { header: 1 });
+    const obj = {};
+    rows.forEach(r => { if (r[0]) obj[String(r[0]).trim()] = r[1]; });
+    return obj;
+  }
+  const ov = sheetToKV('overview');
+  return {
+    overview: {
+      nome_cliente:        ov.nome_cliente        || '',
+      faturamento_total:   Number(ov.faturamento_total   || 0),
+      total_vendas_ganhas: Number(ov.total_vendas_ganhas || 0),
+      ticket_medio:        Number(ov.ticket_medio        || 0),
+      total_leads:         Number(ov.total_leads         || 0),
+      taxa_conversao:      Number(ov.taxa_conversao      || 0),
+      melhor_mes:          ov.melhor_mes          || '',
+      melhor_mes_valor:    Number(ov.melhor_mes_valor    || 0),
+      melhor_mes_vendas:   Number(ov.melhor_mes_vendas   || 0),
+    },
+    faturamento_mensal: sheetToArray('faturamento_mensal'),
+    leads_mensais:      sheetToArray('leads_mensais'),
+    dias_semana:        sheetToArray('dias_semana'),
+    top_produtos:       sheetToArray('top_produtos'),
+    motivos_perda:      sheetToArray('motivos_perda'),
+  };
+}
+
+
+function loadFromTextarea() {
+  const val = document.getElementById('json-input').value.trim();
+  if (!val) { showError('Cole o JSON do cliente no campo acima.'); return; }
+  processJSON(val);
+}
+
+function processJSON(text) {
+  try {
+    const data = JSON.parse(text);
+    renderReport(data);
+  } catch(e) {
+    showError('JSON inválido: ' + e.message);
+  }
+}
+
+function goBack() {
+  document.getElementById('screen-report').style.display = 'none';
+  document.getElementById('screen-upload').style.display = 'flex';
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector('#tab-performance').classList.add('active');
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-btn')[0].classList.add('active');
+}
+
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════
+// FORMAT HELPERS
+// ═══════════════════════════════════════════════════════
+const brl = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const brlK = v => v >= 1000 ? 'R$ ' + (v/1000).toFixed(0) + 'K' : brl(v);
+const num = v => v.toLocaleString('pt-BR');
+const pct = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+
+function fmtMonth(str) {
+  const [y, m] = str.split('-');
+  const names = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  return names[parseInt(m)-1] + '/' + y.slice(2);
+}
+
+// ═══════════════════════════════════════════════════════
+// RENDER REPORT
+// ═══════════════════════════════════════════════════════
+function renderReport(data) {
+  // Destroy existing charts
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {};
+
+  const ov = data.overview;
+  const fatMensal = data.faturamento_mensal || [];
+  const leadsMensais = data.leads_mensais || [];
+  const diasSemana = data.dias_semana || [];
+  const topProdutos = data.top_produtos || [];
+  const motivos = data.motivos_perda || [];
+
+  // Derived
+  const meses = fatMensal.map(r => fmtMonth(r.month || r.month_created || ''));
+  const fatArr = fatMensal.map(r => Number(r.faturamento || 0));
+  const vendasMes = fatMensal.map(r => Number(r.vendas || 0));
+  const leadsArr = leadsMensais.map(r => Number(r.leads || 0));
+  const leadsLabels = leadsMensais.map(r => fmtMonth(r.month_created || r.month || ''));
+  const dias = diasSemana.map(r => r.dia_pt);
+  const vendasDia = diasSemana.map(r => Number(r.vendas || 0));
+  const fatDia = diasSemana.map(r => Number(r.faturamento || 0));
+
+  const totalLeads = ov.total_leads || leadsArr.reduce((a,b)=>a+b,0);
+  const leadsCrescimento = leadsArr.length >= 2
+    ? ((leadsArr[leadsArr.length-2] - leadsArr[0]) / leadsArr[0] * 100).toFixed(0)
+    : 0;
+
+  // Melhor dia
+  const maxDiaIdx = vendasDia.indexOf(Math.max(...vendasDia));
+  const maxDia2Idx = [...vendasDia].sort((a,b)=>b-a)[1];
+  const dia2Idx = vendasDia.indexOf(maxDia2Idx);
+
+  // Produto premium
+  const prodTickets = topProdutos.map(p => ({ nome: p.produto, ticket: p.faturamento / (p.vendas || 1) }));
+  prodTickets.sort((a,b) => b.ticket - a.ticket);
+  const premiumProd = prodTickets[0];
+  const mainProd = topProdutos[0];
+
+  // ── HEADER ──
+  const nomeCliente = ov.nome_cliente || '';
+  const nomeParts = nomeCliente.split(' ');
+  document.getElementById('r-nome').innerHTML = nomeParts.length > 1
+    ? nomeParts.slice(0,-1).join(' ') + ' <span>' + nomeParts[nomeParts.length-1] + '</span>'
+    : '<span>' + nomeCliente + '</span>';
+
+  const allMonths = [...new Set([...fatMensal.map(r=>r.month), ...leadsMensais.map(r=>r.month_created)])].sort();
+  if (allMonths.length >= 2) {
+    document.getElementById('r-periodo').textContent = fmtMonth(allMonths[0]) + ' → ' + fmtMonth(allMonths[allMonths.length-1]);
+  }
+
+  // ── KPIS ──
+  document.getElementById('kpi-fat').textContent = brlK(ov.faturamento_total);
+  document.getElementById('kpi-fat-sub').innerHTML = 'em <strong>' + meses.length + ' meses</strong> de operação';
+  document.getElementById('kpi-leads').textContent = num(totalLeads);
+  document.getElementById('kpi-leads-sub').innerHTML = '+<strong>' + leadsCrescimento + '%</strong> de crescimento';
+  document.getElementById('kpi-vendas').textContent = num(ov.total_vendas_ganhas);
+  document.getElementById('kpi-vendas-sub').innerHTML = 'taxa de conversão <strong>' + pct(ov.taxa_conversao) + '</strong>';
+  document.getElementById('kpi-ticket').textContent = brl(ov.ticket_medio);
+
+  // ── BEST MONTH ──
+  document.getElementById('r-melhor-mes').textContent = ov.melhor_mes || '—';
+  document.getElementById('r-melhor-fat').textContent = brl(ov.melhor_mes_valor);
+  document.getElementById('r-melhor-vendas').textContent = ov.melhor_mes_vendas;
+  const melhorMesLeads = leadsMensais.find(r => fmtMonth(r.month_created) === ov.melhor_mes);
+  document.getElementById('r-melhor-leads').textContent = melhorMesLeads ? num(melhorMesLeads.leads) : '—';
+  document.getElementById('r-range-note').textContent = meses[0] + ' → ' + meses[meses.length-1];
+  document.getElementById('r-leads-range').textContent =
+    num(leadsArr[0]) + ' → ' + num(leadsArr[leadsArr.length-1]) + ' leads';
+
+  // ── CHART: FATURAMENTO ──
+  charts.fat = new Chart(document.getElementById('chartFaturamento'), {
+    type: 'bar',
+    data: {
+      labels: meses,
+      datasets: [
+        { type:'bar', label:'Faturamento (R$)', data: fatArr,
+          backgroundColor: fatArr.map((v,i) => v===Math.max(...fatArr)?COLORS.gold:'rgba(245,200,66,.18)'),
+          borderColor: fatArr.map((v,i) => v===Math.max(...fatArr)?COLORS.gold:'rgba(245,200,66,.4)'),
+          borderWidth:1, borderRadius:6, yAxisID:'y' },
+        { type:'line', label:'Leads', data: leadsArr.length===fatArr.length?leadsArr:fatArr.map((_,i)=>leadsArr[i]||0),
+          borderColor:COLORS.blue, backgroundColor:'rgba(59,130,246,.08)',
+          borderWidth:2, pointRadius:3, pointBackgroundColor:COLORS.blue,
+          fill:true, tension:0.4, yAxisID:'y2' }
+      ]
+    },
+    options: { responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{labels:{boxWidth:12,padding:20}},
+        tooltip:{callbacks:{label:ctx=>ctx.datasetIndex===0?` ${brl(ctx.raw)}`:` ${num(ctx.raw)} leads`}}},
+      scales:{
+        x:{grid:{color:COLORS.border}},
+        y:{grid:{color:COLORS.border},ticks:{callback:v=>'R$'+(v/1000).toFixed(0)+'K'}},
+        y2:{position:'right',grid:{drawOnChartArea:false},ticks:{callback:v=>num(v)}}
+      }
+    }
+  });
+
+  // ── CHART: LEADS ──
+  charts.leads = new Chart(document.getElementById('chartLeads'), {
+    type: 'line',
+    data: { labels: leadsLabels,
+      datasets:[{ label:'Leads', data:leadsArr, borderColor:COLORS.green, backgroundColor:'rgba(34,197,94,.08)',
+        borderWidth:2.5, pointRadius:4, pointBackgroundColor:COLORS.green, fill:true, tension:0.4 }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${num(ctx.raw)} leads`}}},
+      scales:{ x:{grid:{color:COLORS.border}}, y:{grid:{color:COLORS.border},ticks:{callback:v=>num(v)}} }
+    }
+  });
+
+  // ── CHART: DIAS ──
+  const diaColors = dias.map((_,i) => (i===maxDiaIdx||i===dia2Idx) ? COLORS.green : 'rgba(34,197,94,.22)');
+  charts.dias = new Chart(document.getElementById('chartDias'), {
+    type:'bar',
+    data:{ labels:dias, datasets:[{ label:'Vendas', data:vendasDia, backgroundColor:diaColors, borderColor:diaColors, borderWidth:1, borderRadius:6 }]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false},
+        tooltip:{callbacks:{label:(ctx)=>[` ${ctx.raw} vendas`,` ${brl(fatDia[ctx.dataIndex])}`]}}},
+      scales:{ x:{grid:{display:false}}, y:{grid:{color:COLORS.border}} }
+    }
+  });
+
+  // ── PRODUTOS LIST ──
+  const prodEl = document.getElementById('produtos-list');
+  prodEl.innerHTML = '';
+  const maxFat = topProdutos[0]?.faturamento || 1;
+  topProdutos.forEach((p,i) => {
+    const pct2 = (p.faturamento/maxFat*100).toFixed(1);
+    prodEl.innerHTML += `<div class="produto-item">
+      <div class="produto-meta">
+        <span class="produto-rank">#${i+1}</span>
+        <span class="produto-name">${p.produto}</span>
+        <span class="produto-stats">
+          <span class="produto-faturamento">${brlK(p.faturamento)}</span>
+          <span class="produto-vendas">${p.vendas}x</span>
+        </span>
+      </div>
+      <div class="produto-bar-bg"><div class="produto-bar-fill" style="width:${pct2}%"></div></div>
+    </div>`;
+  });
+
+  // ── INSIGHTS ──
+  const q1 = fatMensal.slice(-3).reduce((a,r)=>a+Number(r.faturamento),0);
+  const projecao = (q1/3*12).toFixed(0);
+  const insightsEl = document.getElementById('insights-grid');
+  insightsEl.innerHTML = `
+    <div class="insight-card featured">
+      <span class="insight-icon">🚀</span>
+      <div class="insight-label">Projeção anualizada (ritmo atual)</div>
+      <div class="insight-value">${brlK(Number(projecao))}</div>
+      <div class="insight-desc">Com base nos últimos 3 meses de dados. <strong>${ov.melhor_mes} foi o melhor mês da história</strong> e os leads seguem crescendo. Sair agora é abandonar o maior momento da loja.</div>
+    </div>
+    <div class="insight-card">
+      <span class="insight-icon">📈</span>
+      <div class="insight-label">Crescimento de Leads</div>
+      <div class="insight-value">+${leadsCrescimento}%</div>
+      <div class="insight-desc">De <strong>${num(leadsArr[0])} leads</strong> no início para <strong>${num(leadsArr[leadsArr.length-1])}</strong> no último mês.</div>
+    </div>
+    <div class="insight-card" style="background:linear-gradient(135deg,rgba(168,85,247,.07),var(--surface));border-color:rgba(168,85,247,.2)">
+      <span class="insight-icon">💎</span>
+      <div class="insight-label">Produto premium escondido</div>
+      <div class="insight-value" style="color:var(--purple)">${brl(Math.round(premiumProd.ticket))}</div>
+      <div class="insight-desc">Ticket médio do <strong>${premiumProd.nome.split('-')[0].trim()}</strong>. Oportunidade de focar verba em produtos premium.</div>
+    </div>
+    <div class="insight-card" style="background:linear-gradient(135deg,rgba(34,197,94,.07),var(--surface));border-color:rgba(34,197,94,.2)">
+      <span class="insight-icon">📅</span>
+      <div class="insight-label">Janela de ouro semanal</div>
+      <div class="insight-value" style="color:var(--green)">${dias[maxDiaIdx]} + ${dias[dia2Idx]}</div>
+      <div class="insight-desc"><strong>${dias[maxDiaIdx]} (${vendasDia[maxDiaIdx]} vendas)</strong> e <strong>${dias[dia2Idx]} (${vendasDia[dia2Idx]} vendas)</strong> — alocar mais verba nesses dias aumenta o ROI.</div>
+    </div>
+    <div class="insight-card" style="background:linear-gradient(135deg,rgba(59,130,246,.07),var(--surface));border-color:rgba(59,130,246,.2)">
+      <span class="insight-icon">🎯</span>
+      <div class="insight-label">Receita por lead gerado</div>
+      <div class="insight-value" style="color:var(--blue)">${brl(Math.round(ov.faturamento_total/totalLeads))}</div>
+      <div class="insight-desc">Cada lead gerado converteu, em média, <strong>${brl(Math.round(ov.faturamento_total/totalLeads))} de receita bruta</strong>. Base sólida para escalar.</div>
+    </div>`;
+
+  // ── MOTIVOS ──
+  const motEl = document.getElementById('motivos-list');
+  motEl.innerHTML = '';
+  const maxMot = motivos[0]?.total || 1;
+  motivos.forEach(m => {
+    const p2 = (m.total/maxMot*100).toFixed(1);
+    motEl.innerHTML += `<div class="motivo-item">
+      <div class="motivo-meta">
+        <span class="motivo-name">${m.motivo}</span>
+        <span class="motivo-val">${num(m.total)}</span>
+      </div>
+      <div class="motivo-bar-bg"><div class="motivo-bar-fill" style="width:${p2}%"></div></div>
+    </div>`;
+  });
+  charts.motivos = new Chart(document.getElementById('chartMotivos'), {
+    type:'doughnut',
+    data:{ labels:motivos.map(m=>m.motivo),
+      datasets:[{ data:motivos.map(m=>m.total),
+        backgroundColor:['rgba(68,68,90,.6)',COLORS.red,COLORS.purple,'rgba(59,130,246,.7)'],
+        borderColor:'#101014', borderWidth:2 }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{position:'bottom',labels:{boxWidth:10,padding:12,font:{size:10}}} }
+    }
+  });
+
+  // ── DECISÕES ──
+  const semMotivo = motivos.filter(m=>m.motivo.includes('motivo')).reduce((a,m)=>a+m.total,0);
+  const pagamento = motivos.find(m=>m.motivo.toLowerCase().includes('pagamento'));
+  const pagTotal = pagamento?.total || 0;
+  document.getElementById('decisoes-content').innerHTML = `
+    <div class="prioridade-label">Ação imediata</div>
+    <div class="decisoes-grid">
+      <div class="decisao-card urgente">
+        <div class="decisao-header"><span class="decisao-icon">🔥</span><span class="decisao-tipo">Urgente</span></div>
+        <div class="decisao-titulo">Resgatar os ${num(semMotivo)} leads sem motivo de perda registrado</div>
+        <div class="decisao-contexto"><strong>${pct(semMotivo/totalLeads*100)} dos leads perdidos</strong> não têm registro de motivo — foram descartados sem abordagem adequada. Ainda estão quentes.</div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Criar sequência de reativação via WhatsApp para os últimos 90 dias</div>
+          <div class="decisao-acao">Segmentar por produto de interesse e enviar oferta específica</div>
+          <div class="decisao-acao">Implementar campo obrigatório de motivo de perda no CRM</div>
+        </div>
+        <div class="decisao-impacto"><span class="decisao-impacto-label">Potencial</span><span class="decisao-impacto-val">+R$ 40–80K em vendas recuperadas</span></div>
+      </div>
+      ${pagTotal > 0 ? `<div class="decisao-card oportunidade">
+        <div class="decisao-header"><span class="decisao-icon">💰</span><span class="decisao-tipo">Oportunidade</span></div>
+        <div class="decisao-titulo">Criar condição especial para os ${num(pagTotal)} leads que não fecharam por pagamento</div>
+        <div class="decisao-contexto"><strong>${num(pagTotal)} leads</strong> queriam comprar mas travaram no financeiro. São conversões fáceis com a oferta certa.</div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Lançar parcelamento estendido para modelos top</div>
+          <div class="decisao-acao">Criar campanha "entrada facilitada" para ${topProdutos[0]?.produto?.split('-')[0].trim() || 'produto principal'}</div>
+          <div class="decisao-acao">Testar entrada + parcela menor no criativo do anúncio</div>
+        </div>
+        <div class="decisao-impacto"><span class="decisao-impacto-label">Potencial</span><span class="decisao-impacto-val">+${brl(pagTotal * ov.ticket_medio)} em receita destravada</span></div>
+      </div>` : ''}
+    </div>
+    <div class="prioridade-label">Otimização de mídia</div>
+    <div class="decisoes-grid">
+      <div class="decisao-card crescimento">
+        <div class="decisao-header"><span class="decisao-icon">📅</span><span class="decisao-tipo">Crescimento</span></div>
+        <div class="decisao-titulo">Concentrar verba de anúncios na janela ${dias[maxDiaIdx]} + ${dias[dia2Idx]}</div>
+        <div class="decisao-contexto"><strong>${dias[maxDiaIdx]} (${vendasDia[maxDiaIdx]} vendas)</strong> e <strong>${dias[dia2Idx]} (${vendasDia[dia2Idx]} vendas)</strong> concentram ${pct((vendasDia[maxDiaIdx]+vendasDia[dia2Idx])/vendasDia.reduce((a,b)=>a+b,0)*100)} de todas as vendas.</div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Aumentar budget em 40% nas ${dias[maxDiaIdx]}s e ${dias[dia2Idx]}s</div>
+          <div class="decisao-acao">Programar campanhas boost para começar na véspera</div>
+          <div class="decisao-acao">Reduzir verba nos dias mais fracos para realocar</div>
+        </div>
+        <div class="decisao-impacto"><span class="decisao-impacto-label">Efeito estimado</span><span class="decisao-impacto-val">+12–18% de ROI sem aumentar budget</span></div>
+      </div>
+      <div class="decisao-card premium">
+        <div class="decisao-header"><span class="decisao-icon">💎</span><span class="decisao-tipo">Premium</span></div>
+        <div class="decisao-titulo">Escalar anúncios do ${premiumProd.nome.split('-')[0].trim()} — ticket quase ${(premiumProd.ticket/ov.ticket_medio).toFixed(1)}x maior</div>
+        <div class="decisao-contexto">Ticket médio de <strong>${brl(Math.round(premiumProd.ticket))}</strong> vs média geral de ${brl(ov.ticket_medio)}. Com menos vendas, gera receita muito superior por cliente.</div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Criar campanha exclusiva com criativos premium</div>
+          <div class="decisao-acao">Testar público de renda média-alta (interesses tech)</div>
+          <div class="decisao-acao">Usar depoimentos de clientes no criativo</div>
+        </div>
+        <div class="decisao-impacto"><span class="decisao-impacto-label">Se dobrar vendas</span><span class="decisao-impacto-val">+${brl(topProdutos.find(p=>p.produto===premiumProd.nome)?.faturamento||0)} no faturamento</span></div>
+      </div>
+    </div>
+    <div class="prioridade-label">Estratégia de crescimento</div>
+    <div class="decisoes-grid">
+      <div class="decisao-card processo">
+        <div class="decisao-header"><span class="decisao-icon">⚙️</span><span class="decisao-tipo">Processo</span></div>
+        <div class="decisao-titulo">Aumentar taxa de conversão de ${pct(ov.taxa_conversao)} para 7%+ com qualificação de lead</div>
+        <div class="decisao-contexto"><strong>${num(totalLeads)} leads gerados, apenas ${num(ov.total_vendas_ganhas)} fechados</strong>. A máquina de geração está funcionando — o gargalo é na conversão.</div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Implementar pergunta de qualificação no formulário do anúncio</div>
+          <div class="decisao-acao">Criar SLA de resposta: contato em até 5 minutos após lead entrar</div>
+          <div class="decisao-acao">Script de vendas específico por modelo de celular no CRM</div>
+        </div>
+        <div class="decisao-impacto"><span class="decisao-impacto-label">Se chegar a 7% conversão</span><span class="decisao-impacto-val">+${brl(Math.round((totalLeads*0.07-ov.total_vendas_ganhas)*ov.ticket_medio))} de receita/ciclo</span></div>
+      </div>
+    </div>`;
+
+  // ── DIAGNÓSTICO ──
+  const lucroTotal = Math.round(ov.total_vendas_ganhas * LUCRO_AVG);
+  const melhorMesVendasN = ov.melhor_mes_vendas || 0;
+  const lucroMelhorMes = melhorMesVendasN * LUCRO_AVG;
+  const lucroMedioMes = Math.round(lucroTotal / (meses.length || 1));
+  const margemPct = ((LUCRO_AVG / ov.ticket_medio) * 100).toFixed(1);
+
+  document.getElementById('diag-intro-desc').innerHTML =
+    `Com lucro líquido de <strong>R$ ${LUCRO_MIN}–${LUCRO_MAX}/aparelho</strong> (já descontando tráfego pago, agência, entrega, sacolas, brindes e gastos variáveis), cada venda perdida tem custo real e mensurável.`;
+  document.getElementById('diag-ticket-note').textContent = `R$ ${LUCRO_AVG}/aparelho (média)`;
+
+  document.getElementById('diag-lucro-grid').innerHTML = `
+    <div class="diag-lucro-card"><div class="diag-lucro-label">Lucro total gerado</div><div class="diag-lucro-val">${brl(lucroTotal)}</div><div class="diag-lucro-sub">média de <strong>R$ ${LUCRO_AVG}</strong> × ${num(ov.total_vendas_ganhas)} vendas</div></div>
+    <div class="diag-lucro-card"><div class="diag-lucro-label">Melhor mês (lucro)</div><div class="diag-lucro-val">${brl(lucroMelhorMes)}</div><div class="diag-lucro-sub"><strong>${ov.melhor_mes}</strong> — ${melhorMesVendasN} vendas × R$ ${LUCRO_AVG}</div></div>
+    <div class="diag-lucro-card"><div class="diag-lucro-label">Lucro médio/mês</div><div class="diag-lucro-val">${brl(lucroMedioMes)}</div><div class="diag-lucro-sub">média de <strong>${Math.round(ov.total_vendas_ganhas/(meses.length||1))} vendas</strong>/mês</div></div>
+    <div class="diag-lucro-card"><div class="diag-lucro-label">Margem líquida</div><div class="diag-lucro-val">~${margemPct}%</div><div class="diag-lucro-sub">sobre ticket médio de <strong>${brl(ov.ticket_medio)}</strong></div></div>`;
+
+  // Lucro chart
+  const lucroMes = vendasMes.map(v => v * LUCRO_AVG);
+  charts.lucro = new Chart(document.getElementById('chartLucro'), {
+    type:'bar',
+    data:{ labels:meses,
+      datasets:[{ label:'Lucro líquido (R$)', data:lucroMes,
+        backgroundColor:lucroMes.map((v,i)=>v===Math.max(...lucroMes)?COLORS.green:'rgba(34,197,94,.20)'),
+        borderColor:lucroMes.map((v,i)=>v===Math.max(...lucroMes)?COLORS.green:'rgba(34,197,94,.45)'),
+        borderWidth:1, borderRadius:6 }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${brl(ctx.raw)}`}}},
+      scales:{ x:{grid:{color:COLORS.border}}, y:{grid:{color:COLORS.border},ticks:{callback:v=>'R$'+(v/1000).toFixed(0)+'K'}} }
+    }
+  });
+
+  // Projeção
+  const projecaoLucro = Math.round(lucroTotal / (meses.length||1) * 12);
+  const lucroSemAgencia = Math.round(ov.total_vendas_ganhas * 0.2 * LUCRO_AVG);
+
+  document.getElementById('diag-risco-grid').innerHTML = `
+    <div class="diag-risco-card">
+      <div class="diag-risco-header"><span class="diag-risco-icon">📉</span><span class="diag-risco-title">Cenário: sem tráfego pago</span></div>
+      <div class="diag-risco-scenario">
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Leads atuais/mês</span><span class="diag-scenario-val val-green">~${num(Math.round(totalLeads/(meses.length||1)))}</span></div>
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Leads sem anúncios (estimado)</span><span class="diag-scenario-val val-red">~200–300</span></div>
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Vendas/mês estimadas</span><span class="diag-scenario-val val-red">~10–15</span></div>
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Lucro mensal perdido</span><span class="diag-scenario-val val-red">−${brl(lucroMedioMes-15*LUCRO_AVG)}–${brl(lucroMedioMes-10*LUCRO_AVG)}</span></div>
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Perda anualizada</span><span class="diag-scenario-val val-red">−${brlK((lucroMedioMes-12*LUCRO_AVG)*12)}–${brlK((lucroMedioMes-10*LUCRO_AVG)*12)}/ano</span></div>
+      </div>
+      <div class="diag-risco-nota">Sem tráfego pago, leads orgânicos representam normalmente <strong>15–25% do volume atual</strong> para lojas de e-commerce de celular.</div>
+    </div>
+    <div class="diag-risco-card">
+      <div class="diag-risco-header"><span class="diag-risco-icon">📊</span><span class="diag-risco-title">Custo real de encerrar agora</span></div>
+      <div class="diag-risco-scenario">
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Faturamento ${ov.melhor_mes} (recorde)</span><span class="diag-scenario-val val-green">${brl(ov.melhor_mes_valor)}</span></div>
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Lucro em ${ov.melhor_mes}</span><span class="diag-scenario-val val-green">${brl(lucroMelhorMes)}</span></div>
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Projeção 12 meses (ritmo atual)</span><span class="diag-scenario-val val-gold">${brlK(Number(projecao))}</span></div>
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Lucro projetado 12 meses</span><span class="diag-scenario-val val-gold">${brl(projecaoLucro)}</span></div>
+        <div class="diag-scenario-row"><span class="diag-scenario-label">Lucro projetado sem agência</span><span class="diag-scenario-val val-red">${brl(lucroSemAgencia)}–${brl(lucroSemAgencia*1.5)}</span></div>
+      </div>
+      <div class="diag-risco-nota">Encerrar a parceria no pico de crescimento significa <strong>abrir mão de ${brl(projecaoLucro - lucroSemAgencia)} de lucro potencial</strong> nos próximos 12 meses.</div>
+    </div>`;
+
+  document.getElementById('diag-veredicto-desc').innerHTML =
+    `Se o custo mensal da agência é inferior ao lucro gerado pelas vendas adicionais que o tráfego pago traz, encerrar é um prejuízo real, não uma economia. ${ov.melhor_mes} foi o <strong>melhor mês da história da ${nomeCliente}</strong>. Leads crescendo <strong>+${leadsCrescimento}% em ${meses.length} meses</strong>. O momento de escalar é agora — não de recuar.`;
+
+  const v60 = 60, v100 = 100, v150 = 150;
+  document.getElementById('diag-escala-grid').innerHTML = `
+    <div class="diag-escala-card">
+      <div class="diag-escala-label">Conservador</div>
+      <div class="diag-escala-vendas">${v60}</div><div class="diag-escala-vendas-label">vendas/mês</div>
+      <div class="diag-escala-lucro" style="color:var(--text-dim)">${brl(v60*LUCRO_AVG)}</div><div class="diag-escala-lucro-label">lucro líquido/mês</div>
+      <div class="diag-escala-badge" style="background:rgba(136,136,160,.1);color:var(--text-muted)">${brl(v60*LUCRO_AVG*12)}/ano</div>
+    </div>
+    <div class="diag-escala-card destaque">
+      <div class="diag-escala-label">Meta realista</div>
+      <div class="diag-escala-vendas" style="color:var(--gold)">${v100}</div><div class="diag-escala-vendas-label">vendas/mês</div>
+      <div class="diag-escala-lucro" style="color:var(--gold)">${brl(v100*LUCRO_AVG)}</div><div class="diag-escala-lucro-label">lucro líquido/mês</div>
+      <div class="diag-escala-badge" style="background:var(--gold-dim);color:var(--gold)">${brl(v100*LUCRO_AVG*12)}/ano</div>
+    </div>
+    <div class="diag-escala-card">
+      <div class="diag-escala-label">Agressivo</div>
+      <div class="diag-escala-vendas" style="color:var(--green)">${v150}</div><div class="diag-escala-vendas-label">vendas/mês</div>
+      <div class="diag-escala-lucro" style="color:var(--green)">${brl(v150*LUCRO_AVG)}</div><div class="diag-escala-lucro-label">lucro líquido/mês</div>
+      <div class="diag-escala-badge" style="background:var(--green-dim);color:var(--green)">${brl(v150*LUCRO_AVG*12)}/ano</div>
+    </div>`;
+
+  const convNecessaria = ((v100/totalLeads)*100).toFixed(1);
+  document.getElementById('diag-nota-rodape').textContent =
+    `Projeções baseadas em R$ ${LUCRO_AVG}/aparelho (média entre R$ ${LUCRO_MIN}–R$ ${LUCRO_MAX}). Para atingir ${v100} vendas/mês, basta aumentar a conversão de ${pct(ov.taxa_conversao)} para ${convNecessaria}% mantendo o volume de leads atual.`;
+
+  // ── FOOTER ──
+  document.getElementById('footer-date').textContent =
+    'Gerado em ' + new Date().toLocaleDateString('pt-BR', { day:'2-digit', month:'long', year:'numeric' });
+
+  // Show report
+  document.getElementById('screen-upload').style.display = 'none';
+  document.getElementById('screen-report').style.display = 'block';
+  window.scrollTo(0, 0);
+}
+
+// ═══════════════════════════════════════════════════════
+// DOWNLOAD TEMPLATE
+// ═══════════════════════════════════════════════════════
+function downloadTemplate() {
+  const template = {
+    overview: {
+      nome_cliente: "Nome do Cliente",
+      faturamento_total: 703284,
+      total_vendas_ganhas: 550,
+      ticket_medio: 1278,
+      total_leads: 11168,
+      taxa_conversao: 4.9,
+      melhor_mes: "Mar/26",
+      melhor_mes_valor: 93110,
+      melhor_mes_vendas: 61
+    },
+    faturamento_mensal: [
+      { month: "2025-06", vendas: 29, faturamento: 25420 },
+      { month: "2025-07", vendas: 84, faturamento: 89231 }
+    ],
+    leads_mensais: [
+      { month_created: "2025-06", leads: 344 },
+      { month_created: "2025-07", leads: 592 }
+    ],
+    dias_semana: [
+      { dia_pt: "Segunda", vendas: 42, faturamento: 60236 },
+      { dia_pt: "Terça", vendas: 74, faturamento: 108058 },
+      { dia_pt: "Quarta", vendas: 88, faturamento: 126880 },
+      { dia_pt: "Quinta", vendas: 68, faturamento: 112389 },
+      { dia_pt: "Sexta", vendas: 81, faturamento: 104377 },
+      { dia_pt: "Sábado", vendas: 90, faturamento: 122545 },
+      { dia_pt: "Domingo", vendas: 48, faturamento: 68799 }
+    ],
+    top_produtos: [
+      { produto: "Produto A - 8GB/256GB", faturamento: 101035, vendas: 77 },
+      { produto: "Produto B - 12GB/512GB", faturamento: 92608, vendas: 37 }
+    ],
+    motivos_perda: [
+      { motivo: "Sem motivo registrado", total: 3463 },
+      { motivo: "Condição de pagamento não agradou", total: 646 },
+      { motivo: "Preferiu concorrente", total: 429 },
+      { motivo: "Produto não atendeu", total: 197 }
+    ]
+  };
+  const blob = new Blob([JSON.stringify(template, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'template-up7-relatorio.json';
+  a.click();
+}
+
+// ═══════════════════════════════════════════════════════
+// AUTH — helpers
+// ═══════════════════════════════════════════════════════
+const AUTH_SCREENS = ['screen-login', 'screen-register', 'screen-forgot', 'screen-reset'];
+
+function showScreen(id) {
+  AUTH_SCREENS.forEach(s => {
+    const el = document.getElementById(s);
+    if (el) el.style.display = 'none';
+  });
+  const target = document.getElementById(id);
+  if (target) target.style.display = 'flex';
+  // Limpa mensagens de erro ao trocar tela
+  ['login-msg','register-msg','forgot-msg','reset-msg'].forEach(m => {
+    const el = document.getElementById(m);
+    if (el) { el.textContent = ''; el.className = 'auth-msg'; }
+  });
+}
+
+function setMsg(id, text, isError = true) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = isError ? 'var(--red)' : 'var(--green)';
+}
+
+function setBtnLoading(id, loading) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  btn.disabled = loading;
+  btn.style.opacity = loading ? '0.6' : '1';
+}
+
+function saveSession(token, user) {
+  localStorage.setItem('up7_token', token);
+  localStorage.setItem('up7_user', JSON.stringify(user));
+}
+
+function clearSession() {
+  localStorage.removeItem('up7_token');
+  localStorage.removeItem('up7_user');
+}
+
+function getToken() {
+  return localStorage.getItem('up7_token');
+}
+
+function getUser() {
+  try { return JSON.parse(localStorage.getItem('up7_user') || 'null'); }
+  catch { return null; }
+}
+
+function showUploadScreen(user) {
+  AUTH_SCREENS.forEach(s => {
+    const el = document.getElementById(s);
+    if (el) el.style.display = 'none';
+  });
+  const u = document.getElementById('screen-upload');
+  if (u) u.style.display = 'block';
+  const nameEl = document.getElementById('topbar-username');
+  if (nameEl && user) nameEl.textContent = user.name;
+}
+
+// ═══════════════════════════════════════════════════════
+// AUTH — checkAuth (chamado no load da página)
+// ═══════════════════════════════════════════════════════
+async function checkAuth() {
+  // Esconde todas as telas enquanto verifica
+  AUTH_SCREENS.forEach(s => {
+    const el = document.getElementById(s);
+    if (el) el.style.display = 'none';
+  });
+  const uploadEl = document.getElementById('screen-upload');
+  if (uploadEl) uploadEl.style.display = 'none';
+
+  const token = getToken();
+  if (!token) {
+    showScreen('screen-login');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/auth/me', {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (res.ok) {
+      const data = await res.json();
+      showUploadScreen(data.user);
+    } else {
+      clearSession();
+      showScreen('screen-login');
+    }
+  } catch {
+    // Falha de rede — mostra login
+    clearSession();
+    showScreen('screen-login');
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// AUTH — doLogin
+// ═══════════════════════════════════════════════════════
+async function doLogin() {
+  const email    = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+
+  if (!email || !password) {
+    setMsg('login-msg', 'Preencha email e senha.');
+    return;
+  }
+
+  setBtnLoading('btn-login', true);
+  setMsg('login-msg', '');
+
+  try {
+    const res  = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      setMsg('login-msg', data.error || 'Erro ao entrar.');
+      return;
+    }
+
+    saveSession(data.token, data.user);
+    showUploadScreen(data.user);
+  } catch {
+    setMsg('login-msg', 'Erro de conexão. Tente novamente.');
+  } finally {
+    setBtnLoading('btn-login', false);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// AUTH — doRegister
+// ═══════════════════════════════════════════════════════
+async function doRegister() {
+  const name     = document.getElementById('reg-name').value.trim();
+  const email    = document.getElementById('reg-email').value.trim();
+  const password = document.getElementById('reg-password').value;
+
+  if (!name || !email || !password) {
+    setMsg('register-msg', 'Preencha todos os campos.');
+    return;
+  }
+  if (password.length < 6) {
+    setMsg('register-msg', 'Senha deve ter pelo menos 6 caracteres.');
+    return;
+  }
+
+  setBtnLoading('btn-register', true);
+  setMsg('register-msg', '');
+
+  try {
+    const res  = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, email, password }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      setMsg('register-msg', data.error || 'Erro ao criar conta.');
+      return;
+    }
+
+    saveSession(data.token, data.user);
+    showUploadScreen(data.user);
+  } catch {
+    setMsg('register-msg', 'Erro de conexão. Tente novamente.');
+  } finally {
+    setBtnLoading('btn-register', false);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// AUTH — doForgot
+// ═══════════════════════════════════════════════════════
+async function doForgot() {
+  const email = document.getElementById('forgot-email').value.trim();
+
+  if (!email) {
+    setMsg('forgot-msg', 'Informe seu email.');
+    return;
+  }
+
+  setBtnLoading('btn-forgot', true);
+  setMsg('forgot-msg', '');
+
+  try {
+    const res  = await fetch('/api/auth/forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      setMsg('forgot-msg', data.error || 'Erro ao solicitar recuperação.');
+      return;
+    }
+
+    if (data.waLink) {
+      // Abre WhatsApp com o token
+      window.open(data.waLink, '_blank');
+      setMsg('forgot-msg', '✓ Token enviado! Abrindo WhatsApp... Depois cole o token na próxima tela.', false);
+      setTimeout(() => showScreen('screen-reset'), 2500);
+    } else {
+      setMsg('forgot-msg', '✓ Se o email estiver cadastrado, o token foi enviado.', false);
+      setTimeout(() => showScreen('screen-reset'), 2500);
+    }
+  } catch {
+    setMsg('forgot-msg', 'Erro de conexão. Tente novamente.');
+  } finally {
+    setBtnLoading('btn-forgot', false);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// AUTH — doReset
+// ═══════════════════════════════════════════════════════
+async function doReset() {
+  const token    = document.getElementById('reset-token').value.trim();
+  const password = document.getElementById('reset-password').value;
+
+  if (!token || !password) {
+    setMsg('reset-msg', 'Preencha o token e a nova senha.');
+    return;
+  }
+  if (password.length < 6) {
+    setMsg('reset-msg', 'Senha deve ter pelo menos 6 caracteres.');
+    return;
+  }
+
+  setBtnLoading('btn-reset', true);
+  setMsg('reset-msg', '');
+
+  try {
+    const res  = await fetch('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, password }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      setMsg('reset-msg', data.error || 'Token inválido ou expirado.');
+      return;
+    }
+
+    saveSession(data.token, data.user);
+    showUploadScreen(data.user);
+  } catch {
+    setMsg('reset-msg', 'Erro de conexão. Tente novamente.');
+  } finally {
+    setBtnLoading('btn-reset', false);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// AUTH — doLogout
+// ═══════════════════════════════════════════════════════
+function doLogout() {
+  clearSession();
+  // Limpa campos
+  ['login-email','login-password','reg-name','reg-email','reg-password',
+   'forgot-email','reset-token','reset-password'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('screen-upload').style.display = 'none';
+  showScreen('screen-login');
+}
+
+// ═══════════════════════════════════════════════════════
+// INIT — verificar auth ao carregar
+// ═══════════════════════════════════════════════════════
+checkAuth();
+</script>
+</body>
+</html>

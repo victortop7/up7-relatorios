@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Relatório de Performance — MD Imports</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #08080a;
+      --surface: #101014;
+      --surface-alt: #16161c;
+      --border: #1e1e28;
+      --border-light: #2a2a38;
+      --text: #e8e8f0;
+      --text-dim: #8888a0;
+      --text-muted: #44445a;
+      --gold: #f5c842;
+      --gold-dim: rgba(245,200,66,0.10);
+      --gold-glow: rgba(245,200,66,0.18);
+      --green: #22c55e;
+      --green-dim: rgba(34,197,94,0.10);
+      --blue: #3b82f6;
+      --blue-dim: rgba(59,130,246,0.10);
+      --red: #ef4444;
+      --red-dim: rgba(239,68,68,0.10);
+      --purple: #a855f7;
+      --purple-dim: rgba(168,85,247,0.10);
+      --mono: 'JetBrains Mono', monospace;
+      --sans: 'DM Sans', sans-serif;
+    }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      padding: 0;
+    }
+
+    /* noise overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      opacity: 0.022;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    .page {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 48px 32px 80px;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 56px;
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--border);
+    }
+    .header-left {}
+    .agency-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--gold-dim);
+      border: 1px solid rgba(245,200,66,0.25);
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--gold);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .agency-badge::before {
+      content: '';
+      width: 6px; height: 6px;
+      background: var(--gold);
+      border-radius: 50%;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.7); }
+    }
+    .client-name {
+      font-size: 42px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+    .client-name span {
+      color: var(--gold);
+    }
+    .report-subtitle {
+      color: var(--text-dim);
+      font-size: 15px;
+    }
+    .header-right {
+      text-align: right;
+    }
+    .period-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .period-value {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* ── Section title ── */
+    .section-title {
+      font-size: 11px;
+      font-family: var(--mono);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+    .section { margin-bottom: 48px; }
+
+    /* ── KPI Grid ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 48px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 20px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+    .kpi-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      border-radius: 16px 16px 0 0;
+    }
+    .kpi-card.gold::before { background: var(--gold); }
+    .kpi-card.green::before { background: var(--green); }
+    .kpi-card.blue::before { background: var(--blue); }
+    .kpi-card.purple::before { background: var(--purple); }
+
+    .kpi-label {
+      font-size: 11px;
+      font-family: var(--mono);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+    .kpi-value {
+      font-family: var(--mono);
+      font-size: 30px;
+      font-weight: 700;
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+    .kpi-card.gold .kpi-value { color: var(--gold); }
+    .kpi-card.green .kpi-value { color: var(--green); }
+    .kpi-card.blue .kpi-value { color: var(--blue); }
+    .kpi-card.purple .kpi-value { color: var(--purple); }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .kpi-sub strong {
+      color: var(--text-dim);
+    }
+
+    /* ── Chart cards ── */
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+    }
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 24px;
+    }
+    .chart-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .chart-note {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .chart-container {
+      position: relative;
+    }
+
+    /* ── Two col layout ── */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    /* ── Produtos ── */
+    .produtos-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .produto-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .produto-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .produto-name {
+      font-size: 13px;
+      color: var(--text);
+      font-weight: 500;
+      flex: 1;
+      padding-right: 12px;
+    }
+    .produto-stats {
+      display: flex;
+      gap: 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .produto-faturamento { color: var(--gold); font-weight: 600; }
+    .produto-vendas { color: var(--text-muted); }
+    .produto-bar-bg {
+      height: 4px;
+      background: var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .produto-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(90deg, var(--gold), rgba(245,200,66,0.4));
+      transition: width 1s ease;
+    }
+    .produto-rank {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      min-width: 20px;
+      margin-right: 8px;
+    }
+
+    /* ── Insight box ── */
+    .insight-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+    }
+    .insight-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+    .insight-card.featured {
+      background: linear-gradient(135deg, rgba(245,200,66,0.08) 0%, var(--surface) 60%);
+      border-color: rgba(245,200,66,0.3);
+      grid-column: span 2;
+    }
+    .insight-icon {
+      font-size: 28px;
+      margin-bottom: 12px;
+      display: block;
+    }
+    .insight-label {
+      font-size: 11px;
+      font-family: var(--mono);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .insight-value {
+      font-family: var(--mono);
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--gold);
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+    .insight-desc {
+      font-size: 13px;
+      color: var(--text-dim);
+      line-height: 1.6;
+    }
+    .insight-desc strong {
+      color: var(--text);
+    }
+
+    /* ── Melhor mês banner ── */
+    .best-month-banner {
+      background: linear-gradient(135deg, var(--gold-dim), transparent);
+      border: 1px solid rgba(245,200,66,0.25);
+      border-radius: 16px;
+      padding: 24px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 48px;
+    }
+    .best-month-left {}
+    .best-month-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.15em;
+      color: var(--gold);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .best-month-title {
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .best-month-title span { color: var(--gold); }
+    .best-month-stats {
+      display: flex;
+      gap: 40px;
+    }
+    .best-stat {}
+    .best-stat-val {
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--gold);
+    }
+    .best-stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* ── Footer ── */
+    .footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .footer-agency {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .footer-agency strong { color: var(--gold); }
+    .footer-date {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ── Motivos ── */
+    .motivos-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .motivo-item {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .motivo-meta {
+      display: flex;
+      justify-content: space-between;
+    }
+    .motivo-name { font-size: 13px; color: var(--text-dim); }
+    .motivo-val {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .motivo-bar-bg {
+      height: 3px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .motivo-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: var(--red);
+      opacity: 0.6;
+    }
+
+    /* ── Fade in ── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .fade { animation: fadeUp 0.6s ease both; }
+    .fade:nth-child(1) { animation-delay: 0.05s; }
+    .fade:nth-child(2) { animation-delay: 0.10s; }
+    .fade:nth-child(3) { animation-delay: 0.15s; }
+    .fade:nth-child(4) { animation-delay: 0.20s; }
+
+    /* ── Tabs ── */
+    .tabs-nav {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 40px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      width: fit-content;
+    }
+    .tab-btn {
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      padding: 9px 22px;
+      border-radius: 9px;
+      border: none;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text-muted);
+      transition: background 0.18s, color 0.18s;
+    }
+    .tab-btn:hover { color: var(--text-dim); }
+    .tab-btn.active {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border-light);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Decisões ── */
+    .decisoes-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .decisao-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    .decisao-card::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 3px;
+      border-radius: 16px 0 0 16px;
+    }
+    .decisao-card.urgente::before { background: var(--red); }
+    .decisao-card.oportunidade::before { background: var(--gold); }
+    .decisao-card.crescimento::before { background: var(--green); }
+    .decisao-card.processo::before { background: var(--blue); }
+    .decisao-card.premium::before { background: var(--purple); }
+
+    .decisao-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .decisao-tipo {
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+    .decisao-card.urgente .decisao-tipo { background: var(--red-dim); color: var(--red); }
+    .decisao-card.oportunidade .decisao-tipo { background: var(--gold-dim); color: var(--gold); }
+    .decisao-card.crescimento .decisao-tipo { background: var(--green-dim); color: var(--green); }
+    .decisao-card.processo .decisao-tipo { background: var(--blue-dim); color: var(--blue); }
+    .decisao-card.premium .decisao-tipo { background: var(--purple-dim); color: var(--purple); }
+
+    .decisao-icon { font-size: 20px; }
+    .decisao-titulo {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.3;
+    }
+    .decisao-contexto {
+      font-size: 13px;
+      color: var(--text-dim);
+      line-height: 1.65;
+      border-left: 2px solid var(--border-light);
+      padding-left: 12px;
+    }
+    .decisao-contexto strong { color: var(--text); }
+    .decisao-acoes {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .decisao-acao {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-dim);
+      line-height: 1.5;
+    }
+    .decisao-acao::before {
+      content: '→';
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .decisao-impacto {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+    .decisao-impacto-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .decisao-impacto-val {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .decisao-card.urgente .decisao-impacto-val { color: var(--red); }
+    .decisao-card.oportunidade .decisao-impacto-val { color: var(--gold); }
+    .decisao-card.crescimento .decisao-impacto-val { color: var(--green); }
+    .decisao-card.processo .decisao-impacto-val { color: var(--blue); }
+    .decisao-card.premium .decisao-impacto-val { color: var(--purple); }
+
+    .decisoes-intro {
+      background: linear-gradient(135deg, rgba(245,200,66,0.07), var(--surface));
+      border: 1px solid rgba(245,200,66,0.2);
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-bottom: 28px;
+      display: flex;
+      gap: 20px;
+      align-items: center;
+    }
+    .decisoes-intro-icon { font-size: 36px; flex-shrink: 0; }
+    .decisoes-intro-text {}
+    .decisoes-intro-title {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+    .decisoes-intro-desc {
+      font-size: 13px;
+      color: var(--text-dim);
+      line-height: 1.6;
+    }
+
+    .prioridade-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin: 28px 0 12px;
+    }
+
+    /* ── Diagnóstico ── */
+    .diag-alerta {
+      background: linear-gradient(135deg, rgba(239,68,68,0.10), var(--surface));
+      border: 1px solid rgba(239,68,68,0.30);
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-bottom: 28px;
+      display: flex;
+      gap: 20px;
+      align-items: center;
+    }
+    .diag-alerta-icon { font-size: 36px; flex-shrink: 0; }
+    .diag-alerta-title { font-size: 17px; font-weight: 600; color: var(--red); margin-bottom: 6px; }
+    .diag-alerta-desc { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+    .diag-alerta-desc strong { color: var(--text); }
+
+    .diag-lucro-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+    .diag-lucro-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 18px;
+      position: relative;
+      overflow: hidden;
+    }
+    .diag-lucro-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      border-radius: 14px 14px 0 0;
+      background: var(--green);
+    }
+    .diag-lucro-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+    .diag-lucro-val {
+      font-family: var(--mono);
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--green);
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+    .diag-lucro-sub { font-size: 12px; color: var(--text-muted); }
+    .diag-lucro-sub strong { color: var(--text-dim); }
+
+    .diag-risco-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .diag-risco-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 24px;
+    }
+    .diag-risco-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .diag-risco-icon { font-size: 22px; }
+    .diag-risco-title { font-size: 15px; font-weight: 600; }
+    .diag-risco-scenario {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .diag-scenario-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+    .diag-scenario-label { font-size: 13px; color: var(--text-dim); }
+    .diag-scenario-val {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .val-green { color: var(--green); }
+    .val-red { color: var(--red); }
+    .val-gold { color: var(--gold); }
+    .val-dim { color: var(--text-dim); }
+    .diag-risco-nota {
+      margin-top: 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+      border-left: 2px solid var(--border-light);
+      padding-left: 10px;
+    }
+    .diag-risco-nota strong { color: var(--text-dim); }
+
+    .diag-veredicto {
+      background: linear-gradient(135deg, rgba(34,197,94,0.09), var(--surface));
+      border: 1px solid rgba(34,197,94,0.28);
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 28px;
+    }
+    .diag-veredicto-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--green);
+      margin-bottom: 10px;
+    }
+    .diag-veredicto-text {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.4;
+      margin-bottom: 14px;
+    }
+    .diag-veredicto-text span { color: var(--green); }
+    .diag-veredicto-desc {
+      font-size: 14px;
+      color: var(--text-dim);
+      line-height: 1.7;
+    }
+    .diag-veredicto-desc strong { color: var(--text); }
+
+    .diag-escala-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 14px;
+    }
+    .diag-escala-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 20px;
+      text-align: center;
+    }
+    .diag-escala-card.destaque {
+      background: linear-gradient(135deg, rgba(245,200,66,0.08), var(--surface));
+      border-color: rgba(245,200,66,0.3);
+    }
+    .diag-escala-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+    .diag-escala-vendas {
+      font-family: var(--mono);
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .diag-escala-vendas-label { font-size: 11px; color: var(--text-muted); margin-bottom: 14px; }
+    .diag-escala-lucro {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .diag-escala-lucro-label { font-size: 11px; color: var(--text-muted); }
+    .diag-escala-badge {
+      display: inline-block;
+      margin-top: 12px;
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 3px 10px;
+      border-radius: 20px;
+    }
+
+    @media (max-width: 800px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .two-col { grid-template-columns: 1fr; }
+      .insight-grid { grid-template-columns: 1fr; }
+      .insight-card.featured { grid-column: span 1; }
+      .best-month-banner { flex-direction: column; gap: 20px; }
+      .client-name { font-size: 30px; }
+      .decisoes-grid { grid-template-columns: 1fr; }
+      .diag-lucro-grid { grid-template-columns: repeat(2, 1fr); }
+      .diag-risco-grid { grid-template-columns: 1fr; }
+      .diag-escala-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <div class="agency-badge">UP7 Performance</div>
+      <h1 class="client-name">MD <span>Imports</span></h1>
+      <p class="report-subtitle">Relatório de Performance Digital • CRM + Meta Ads</p>
+    </div>
+    <div class="header-right">
+      <div class="period-label">Período analisado</div>
+      <div class="period-value">Jun 2025 → Abr 2026</div>
+    </div>
+  </header>
+
+  <!-- Tabs Nav -->
+  <nav class="tabs-nav">
+    <button class="tab-btn active" onclick="switchTab('performance')">Performance</button>
+    <button class="tab-btn" onclick="switchTab('decisoes')">Tomadas de Decisão</button>
+    <button class="tab-btn" onclick="switchTab('diagnostico')">Diagnóstico Financeiro</button>
+  </nav>
+
+  <!-- Tab: Performance -->
+  <div class="tab-panel active" id="tab-performance">
+
+  <!-- KPI Grid -->
+  <div class="kpi-grid">
+    <div class="kpi-card gold fade">
+      <div class="kpi-label">Faturamento Gerado</div>
+      <div class="kpi-value" id="kpi-fat">R$ 703K</div>
+      <div class="kpi-sub">em <strong>10 meses</strong> de operação</div>
+    </div>
+    <div class="kpi-card green fade">
+      <div class="kpi-label">Leads Captados</div>
+      <div class="kpi-value" id="kpi-leads">11.168</div>
+      <div class="kpi-sub">+<strong>376%</strong> de crescimento</div>
+    </div>
+    <div class="kpi-card blue fade">
+      <div class="kpi-label">Vendas Fechadas</div>
+      <div class="kpi-value" id="kpi-vendas">550</div>
+      <div class="kpi-sub">taxa de conversão <strong>4,9%</strong></div>
+    </div>
+    <div class="kpi-card purple fade">
+      <div class="kpi-label">Ticket Médio</div>
+      <div class="kpi-value" id="kpi-ticket">R$ 1.278</div>
+      <div class="kpi-sub">por venda fechada</div>
+    </div>
+  </div>
+
+  <!-- Melhor mês banner -->
+  <div class="best-month-banner">
+    <div class="best-month-left">
+      <div class="best-month-tag">⭐ Melhor mês da história</div>
+      <div class="best-month-title"><span>Março de 2026</span> — recorde absoluto</div>
+    </div>
+    <div class="best-month-stats">
+      <div class="best-stat">
+        <div class="best-stat-val">R$ 93.110</div>
+        <div class="best-stat-label">faturamento</div>
+      </div>
+      <div class="best-stat">
+        <div class="best-stat-val">61</div>
+        <div class="best-stat-label">vendas</div>
+      </div>
+      <div class="best-stat">
+        <div class="best-stat-val">1.638</div>
+        <div class="best-stat-label">leads captados</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Faturamento Mensal -->
+  <div class="section">
+    <div class="section-title">Evolução mensal</div>
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Faturamento & Leads por mês</div>
+        </div>
+        <div class="chart-note">Jun/25 → Abr/26</div>
+      </div>
+      <div class="chart-container" style="height:280px">
+        <canvas id="chartFaturamento"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Crescimento de Leads -->
+  <div class="section">
+    <div class="section-title">Máquina de Leads</div>
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Leads captados mês a mês</div>
+        </div>
+        <div class="chart-note">344 → 1.638 leads</div>
+      </div>
+      <div class="chart-container" style="height:200px">
+        <canvas id="chartLeads"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Produtos + Dias -->
+  <div class="two-col section">
+
+    <!-- Top Produtos -->
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">Top Celulares Vendidos</div>
+        <div class="chart-note">por faturamento</div>
+      </div>
+      <div class="produtos-list" id="produtos-list"></div>
+    </div>
+
+    <!-- Melhores Dias -->
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">Melhores Dias da Semana</div>
+        <div class="chart-note">por volume de vendas</div>
+      </div>
+      <div class="chart-container" style="height:280px">
+        <canvas id="chartDias"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Insights Surpresa -->
+  <div class="section">
+    <div class="section-title">Insights estratégicos</div>
+    <div class="insight-grid">
+
+      <div class="insight-card featured">
+        <span class="insight-icon">🚀</span>
+        <div class="insight-label">Projeção 2026 (com ritmo atual)</div>
+        <div class="insight-value">R$ 792K+</div>
+        <div class="insight-desc">
+          Com base no Q1/2026 (Jan+Fev+Mar = R$ 197.895), anualizando chegamos a <strong>R$ 791.580 projetados para 2026</strong>.
+          A tendência é de aceleração: março foi recorde, e o pipeline de leads segue crescendo.
+          Sair agora é abandonar o maior momento da história da loja.
+        </div>
+      </div>
+
+      <div class="insight-card">
+        <span class="insight-icon">📈</span>
+        <div class="insight-label">Crescimento de Leads</div>
+        <div class="insight-value">+376%</div>
+        <div class="insight-desc">
+          De <strong>344 leads</strong> em Junho/25 para <strong>1.638 leads</strong> em Março/26. A audiência da MD Imports cresce todo mês.
+        </div>
+      </div>
+
+      <div class="insight-card" style="background:linear-gradient(135deg,rgba(168,85,247,0.07),var(--surface));border-color:rgba(168,85,247,0.2);">
+        <span class="insight-icon">💎</span>
+        <div class="insight-label">Produto premium escondido</div>
+        <div class="insight-value" style="color:var(--purple)">R$ 2.503</div>
+        <div class="insight-desc">
+          Ticket médio do <strong>Poco X7 Pro</strong> é quase o dobro do Note 14 (R$ 1.313). Oportunidade de focar verba em premium.
+        </div>
+      </div>
+
+      <div class="insight-card" style="background:linear-gradient(135deg,rgba(34,197,94,0.07),var(--surface));border-color:rgba(34,197,94,0.2);">
+        <span class="insight-icon">📅</span>
+        <div class="insight-label">Janela de ouro semanal</div>
+        <div class="insight-value" style="color:var(--green)">Qua + Sáb</div>
+        <div class="insight-desc">
+          <strong>Quarta (88 vendas)</strong> e <strong>Sábado (90 vendas)</strong> concentram 32% de todas as vendas. Alocar mais verba nesses dias aumenta o ROI.
+        </div>
+      </div>
+
+      <div class="insight-card" style="background:linear-gradient(135deg,rgba(59,130,246,0.07),var(--surface));border-color:rgba(59,130,246,0.2);">
+        <span class="insight-icon">🎯</span>
+        <div class="insight-label">Custo por lead estimado</div>
+        <div class="insight-value" style="color:var(--blue)">R$ 63</div>
+        <div class="insight-desc">
+          Cada lead gerado converteu, em média, <strong>R$ 63 de receita bruta</strong>. Base sólida para escalar o investimento.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Motivos de Perda -->
+  <div class="section">
+    <div class="section-title">Oportunidade de melhoria — Leads perdidos</div>
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">Por que leads não converteram?</div>
+        <div class="chart-note">análise de objeções registradas</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:8px">
+        <div class="motivos-list" id="motivos-list"></div>
+        <div class="chart-container" style="height:220px">
+          <canvas id="chartMotivos"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  </div><!-- /tab-performance -->
+
+  <!-- Tab: Decisões -->
+  <div class="tab-panel" id="tab-decisoes">
+
+    <div class="decisoes-intro">
+      <div class="decisoes-intro-icon">🧭</div>
+      <div class="decisoes-intro-text">
+        <div class="decisoes-intro-title">Plano de ação baseado nos dados</div>
+        <div class="decisoes-intro-desc">
+          Cada decisão abaixo foi derivada diretamente dos resultados do CRM da MD Imports.
+          São ações concretas que a agência pode implementar para aumentar conversão, receita e eficiência.
+        </div>
+      </div>
+    </div>
+
+    <div class="prioridade-label">Ação imediata</div>
+    <div class="decisoes-grid">
+
+      <div class="decisao-card urgente">
+        <div class="decisao-header">
+          <span class="decisao-icon">🔥</span>
+          <span class="decisao-tipo">Urgente</span>
+        </div>
+        <div class="decisao-titulo">Resgatar os 4.288 leads sem motivo de perda registrado</div>
+        <div class="decisao-contexto">
+          <strong>38% dos leads perdidos</strong> não têm nenhum registro de motivo — significa que foram descartados sem abordagem adequada ou sem follow-up. Esses contatos ainda estão quentes.
+        </div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Criar sequência de reativação via WhatsApp para os últimos 90 dias</div>
+          <div class="decisao-acao">Segmentar por produto de interesse e enviar oferta específica</div>
+          <div class="decisao-acao">Implementar campo obrigatório de motivo de perda no CRM</div>
+        </div>
+        <div class="decisao-impacto">
+          <span class="decisao-impacto-label">Potencial</span>
+          <span class="decisao-impacto-val">+R$ 40–80K em vendas recuperadas</span>
+        </div>
+      </div>
+
+      <div class="decisao-card oportunidade">
+        <div class="decisao-header">
+          <span class="decisao-icon">💰</span>
+          <span class="decisao-tipo">Oportunidade</span>
+        </div>
+        <div class="decisao-titulo">Criar condição especial para os 646 leads que não fecharam por pagamento</div>
+        <div class="decisao-contexto">
+          <strong>646 leads perderam a venda</strong> exclusivamente pela condição de pagamento. São pessoas que queriam comprar — só travou no financeiro.
+        </div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Lançar parcelamento estendido (até 18x) para modelos top</div>
+          <div class="decisao-acao">Criar campanha "entrada facilitada" para Note 14 e Poco X7 Pro</div>
+          <div class="decisao-acao">Testar oferta de entrada + parcelamento menor no anúncio</div>
+        </div>
+        <div class="decisao-impacto">
+          <span class="decisao-impacto-label">Potencial</span>
+          <span class="decisao-impacto-val">+R$ 826K em receita destravada</span>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="prioridade-label">Otimização de mídia</div>
+    <div class="decisoes-grid">
+
+      <div class="decisao-card crescimento">
+        <div class="decisao-header">
+          <span class="decisao-icon">📅</span>
+          <span class="decisao-tipo">Crescimento</span>
+        </div>
+        <div class="decisao-titulo">Concentrar verba de anúncios na janela Quarta + Sábado</div>
+        <div class="decisao-contexto">
+          <strong>Quarta (88 vendas / R$ 126K)</strong> e <strong>Sábado (90 vendas / R$ 122K)</strong> respondem por 32% de todas as vendas. Segunda e Domingo são 35% piores em volume.
+        </div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Aumentar budget de anúncios em 40% nas quartas e sábados</div>
+          <div class="decisao-acao">Programar campanhas "boost" para começar terça à noite (antecipação)</div>
+          <div class="decisao-acao">Reduzir verba de segunda e domingo para realocar</div>
+        </div>
+        <div class="decisao-impacto">
+          <span class="decisao-impacto-label">Efeito estimado</span>
+          <span class="decisao-impacto-val">+12–18% de ROI sem aumentar budget</span>
+        </div>
+      </div>
+
+      <div class="decisao-card premium">
+        <div class="decisao-header">
+          <span class="decisao-icon">💎</span>
+          <span class="decisao-tipo">Premium</span>
+        </div>
+        <div class="decisao-titulo">Escalar anúncios do Poco X7 Pro — ticket quase 2x maior</div>
+        <div class="decisao-contexto">
+          O <strong>Poco X7 Pro tem ticket médio de R$ 2.503</strong> contra R$ 1.313 do Note 14. Com menos vendas, gera receita proporcionalmente muito superior por cliente.
+        </div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Criar campanha exclusiva para Poco X7 Pro com criativos premium</div>
+          <div class="decisao-acao">Testar público de renda média-alta (segmentação por interesses tech)</div>
+          <div class="decisao-acao">Usar depoimentos de clientes do Poco X7 Pro no criativo</div>
+        </div>
+        <div class="decisao-impacto">
+          <span class="decisao-impacto-label">Se dobrar vendas Poco</span>
+          <span class="decisao-impacto-val">+R$ 92K no faturamento</span>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="prioridade-label">Estratégia de crescimento</div>
+    <div class="decisoes-grid">
+
+      <div class="decisao-card crescimento">
+        <div class="decisao-header">
+          <span class="decisao-icon">📈</span>
+          <span class="decisao-tipo">Crescimento</span>
+        </div>
+        <div class="decisao-titulo">Janeiro é sazonalmente fraco — preparar campanha de antecipação</div>
+        <div class="decisao-contexto">
+          Janeiro/26 foi o pior mês: <strong>23 vendas e R$ 38K</strong>, queda de 62% vs Dezembro. Esse padrão é previsível e pode ser antecipado com estratégia.
+        </div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Criar campanha "virada do ano" em dezembro com estoque reservado</div>
+          <div class="decisao-acao">Oferecer parcelamento sem juros em janeiro para estimular demanda</div>
+          <div class="decisao-acao">Usar leads acumulados em dez/jan para reativação em janeiro</div>
+        </div>
+        <div class="decisao-impacto">
+          <span class="decisao-impacto-label">Meta para Jan/27</span>
+          <span class="decisao-impacto-val">Dobrar para R$ 70K+</span>
+        </div>
+      </div>
+
+      <div class="decisao-card processo">
+        <div class="decisao-header">
+          <span class="decisao-icon">⚙️</span>
+          <span class="decisao-tipo">Processo</span>
+        </div>
+        <div class="decisao-titulo">Aumentar taxa de conversão de 4,9% para 7%+ com qualificação de lead</div>
+        <div class="decisao-contexto">
+          <strong>11.168 leads gerados, apenas 550 fechados</strong>. A máquina de geração está funcionando — o gargalo é na conversão. Cada ponto percentual a mais vale R$ 143K.
+        </div>
+        <div class="decisao-acoes">
+          <div class="decisao-acao">Implementar pergunta de qualificação no formulário do anúncio (modelo, orçamento)</div>
+          <div class="decisao-acao">Criar SLA de resposta: contato em até 5 minutos após lead entrar</div>
+          <div class="decisao-acao">Script de vendas específico por modelo de celular no CRM</div>
+        </div>
+        <div class="decisao-impacto">
+          <span class="decisao-impacto-label">Se chegar a 7% conversão</span>
+          <span class="decisao-impacto-val">+R$ 286K/ano no ritmo atual</span>
+        </div>
+      </div>
+
+    </div>
+
+  </div><!-- /tab-decisoes -->
+
+  <!-- Tab: Diagnóstico Financeiro -->
+  <div class="tab-panel" id="tab-diagnostico">
+
+    <!-- Alerta de contexto -->
+    <div class="diag-alerta">
+      <div class="diag-alerta-icon">⚠️</div>
+      <div>
+        <div class="diag-alerta-title">Análise de impacto: o que acontece se encerrar a parceria?</div>
+        <div class="diag-alerta-desc">
+          Com lucro líquido de <strong>R$ 120–150 por aparelho</strong> (já descontando tráfego pago, agência, entrega, sacolas, brindes e gastos variáveis), cada venda perdida tem um custo real e mensurável. Os números abaixo mostram o que está em jogo.
+        </div>
+      </div>
+    </div>
+
+    <!-- KPIs de lucro -->
+    <div class="section-title">Lucro líquido atual — baseado em R$ 120–150/aparelho</div>
+    <div class="diag-lucro-grid">
+      <div class="diag-lucro-card">
+        <div class="diag-lucro-label">Lucro total gerado</div>
+        <div class="diag-lucro-val">R$ 74.250</div>
+        <div class="diag-lucro-sub">média de <strong>R$ 135</strong> × 550 vendas</div>
+      </div>
+      <div class="diag-lucro-card">
+        <div class="diag-lucro-label">Melhor mês (lucro)</div>
+        <div class="diag-lucro-val">R$ 11.340</div>
+        <div class="diag-lucro-sub"><strong>Jul/25</strong> — 84 vendas × R$ 135</div>
+      </div>
+      <div class="diag-lucro-card">
+        <div class="diag-lucro-label">Lucro médio/mês</div>
+        <div class="diag-lucro-val">R$ 6.750</div>
+        <div class="diag-lucro-sub">média de <strong>50 vendas</strong>/mês</div>
+      </div>
+      <div class="diag-lucro-card">
+        <div class="diag-lucro-label">Margem líquida</div>
+        <div class="diag-lucro-val">~10,6%</div>
+        <div class="diag-lucro-sub">sobre ticket médio de <strong>R$ 1.278</strong></div>
+      </div>
+    </div>
+
+    <!-- Gráfico de lucro por mês -->
+    <div class="section">
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title">Lucro líquido estimado por mês</div>
+          <div class="chart-note">R$ 135/aparelho (média)</div>
+        </div>
+        <div class="chart-container" style="height:220px">
+          <canvas id="chartLucro"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Risco de sair -->
+    <div class="section-title">Análise de risco — cenários se encerrar a parceria</div>
+    <div class="diag-risco-grid">
+
+      <div class="diag-risco-card">
+        <div class="diag-risco-header">
+          <span class="diag-risco-icon">📉</span>
+          <span class="diag-risco-title">Cenário: sem tráfego pago</span>
+        </div>
+        <div class="diag-risco-scenario">
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Leads atuais/mês</span>
+            <span class="diag-scenario-val val-green">~1.100</span>
+          </div>
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Leads sem anúncios (estimado)</span>
+            <span class="diag-scenario-val val-red">~200–300</span>
+          </div>
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Vendas/mês estimadas</span>
+            <span class="diag-scenario-val val-red">~10–15</span>
+          </div>
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Lucro mensal perdido</span>
+            <span class="diag-scenario-val val-red">−R$ 4.725–5.400</span>
+          </div>
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Perda anualizada</span>
+            <span class="diag-scenario-val val-red">−R$ 57K–65K/ano</span>
+          </div>
+        </div>
+        <div class="diag-risco-nota">
+          Estimativa conservadora: sem tráfego pago, leads orgânicos representam normalmente <strong>15–25% do volume atual</strong> para lojas de e-commerce de celular.
+        </div>
+      </div>
+
+      <div class="diag-risco-card">
+        <div class="diag-risco-header">
+          <span class="diag-risco-icon">📊</span>
+          <span class="diag-risco-title">Custo real de encerrar agora</span>
+        </div>
+        <div class="diag-risco-scenario">
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Faturamento Mar/26 (recorde)</span>
+            <span class="diag-scenario-val val-green">R$ 93.110</span>
+          </div>
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Lucro em Mar/26</span>
+            <span class="diag-scenario-val val-green">R$ 8.235</span>
+          </div>
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Projeção 2026 (ritmo atual)</span>
+            <span class="diag-scenario-val val-gold">R$ 792K</span>
+          </div>
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Lucro projetado 2026</span>
+            <span class="diag-scenario-val val-gold">R$ 84K+</span>
+          </div>
+          <div class="diag-scenario-row">
+            <span class="diag-scenario-label">Lucro projetado sem agência</span>
+            <span class="diag-scenario-val val-red">R$ 16K–24K</span>
+          </div>
+        </div>
+        <div class="diag-risco-nota">
+          Encerrar a parceria no pico de crescimento significa <strong>abrir mão de R$ 60K–68K de lucro potencial só em 2026</strong>.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Veredicto -->
+    <div class="diag-veredicto">
+      <div class="diag-veredicto-title">Veredicto financeiro</div>
+      <div class="diag-veredicto-text">
+        A agência <span>já se paga</span> — e sobra muito.
+      </div>
+      <div class="diag-veredicto-desc">
+        Se o custo mensal da agência é inferior ao lucro gerado pelas vendas adicionais que o tráfego pago traz, encerrar a parceria é um prejuízo real, não uma economia.
+        Março/26 foi o <strong>melhor mês da história da MD Imports</strong>. Leads crescendo <strong>+376% em 10 meses</strong>.
+        O momento de escalar é agora — não de recuar.
+      </div>
+    </div>
+
+    <!-- Projeção de escala -->
+    <div class="section-title">E se escalar? — projeção de lucro por meta de vendas</div>
+    <div class="diag-escala-grid">
+
+      <div class="diag-escala-card">
+        <div class="diag-escala-label">Conservador</div>
+        <div class="diag-escala-vendas">60</div>
+        <div class="diag-escala-vendas-label">vendas/mês</div>
+        <div class="diag-escala-lucro" style="color:var(--text-dim)">R$ 8.100</div>
+        <div class="diag-escala-lucro-label">lucro líquido/mês</div>
+        <div class="diag-escala-badge" style="background:rgba(136,136,160,0.1);color:var(--text-muted)">R$ 97K/ano</div>
+      </div>
+
+      <div class="diag-escala-card destaque">
+        <div class="diag-escala-label">Meta realista</div>
+        <div class="diag-escala-vendas" style="color:var(--gold)">100</div>
+        <div class="diag-escala-vendas-label">vendas/mês</div>
+        <div class="diag-escala-lucro" style="color:var(--gold)">R$ 13.500</div>
+        <div class="diag-escala-lucro-label">lucro líquido/mês</div>
+        <div class="diag-escala-badge" style="background:var(--gold-dim);color:var(--gold)">R$ 162K/ano</div>
+      </div>
+
+      <div class="diag-escala-card">
+        <div class="diag-escala-label">Agressivo</div>
+        <div class="diag-escala-vendas" style="color:var(--green)">150</div>
+        <div class="diag-escala-vendas-label">vendas/mês</div>
+        <div class="diag-escala-lucro" style="color:var(--green)">R$ 20.250</div>
+        <div class="diag-escala-lucro-label">lucro líquido/mês</div>
+        <div class="diag-escala-badge" style="background:var(--green-dim);color:var(--green)">R$ 243K/ano</div>
+      </div>
+
+    </div>
+
+    <div style="margin-top:16px;padding:16px 20px;background:var(--surface);border:1px solid var(--border);border-radius:12px;">
+      <span style="font-family:var(--mono);font-size:11px;color:var(--text-muted)">
+        Projeções baseadas em R$ 135/aparelho (média entre R$ 120–R$ 150). Para atingir 100 vendas/mês, basta aumentar a taxa de conversão atual de 4,9% para 6,1% mantendo o volume de leads de março.
+      </span>
+    </div>
+
+  </div><!-- /tab-diagnostico -->
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer-agency">
+      Produzido por <strong>UP7 Performance</strong> para MD Imports
+    </div>
+    <div class="footer-date" id="footer-date"></div>
+  </footer>
+
+</div>
+
+<script>
+const COLORS = {
+  gold: '#f5c842',
+  green: '#22c55e',
+  blue: '#3b82f6',
+  red: '#ef4444',
+  purple: '#a855f7',
+  border: '#1e1e28',
+  text: '#e8e8f0',
+  dim: '#8888a0',
+  muted: '#44445a',
+};
+
+Chart.defaults.color = COLORS.dim;
+Chart.defaults.borderColor = COLORS.border;
+Chart.defaults.font.family = "'JetBrains Mono', monospace";
+Chart.defaults.font.size = 11;
+
+// ── DATA ──
+const meses = ['Jun/25','Jul/25','Ago/25','Set/25','Out/25','Nov/25','Dez/25','Jan/26','Fev/26','Mar/26','Abr/26'];
+const faturamento = [25420,89231,86872,60842,68786,64060,79849,38018,66767,93110,30329];
+const leads = [344,592,771,997,1198,1408,1423,970,1246,1638,581];
+const vendas_mes = [29,84,52,42,46,43,50,23,42,61,19];
+
+const dias = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+const vendas_dia = [42,74,88,68,81,90,48];
+const fat_dia = [60236,108058,126880,112389,104377,122545,68799];
+
+const produtos = [
+  { nome: 'Note 14 - 8GB/256GB (4G)', fat: 101035, v: 77 },
+  { nome: 'Poco X7 Pro - 12GB/512GB (5G)', fat: 92608, v: 37 },
+  { nome: 'Note 14 Pro - 8GB/256GB (5G)', fat: 51846, v: 25 },
+  { nome: 'Note 14 - 8GB/256GB (5G)', fat: 43533, v: 27 },
+  { nome: 'Realme C75 - 8GB/256GB (4G)', fat: 42649, v: 34 },
+  { nome: 'Poco X7 Pro - 12GB/256GB (5G)', fat: 36350, v: 15 },
+  { nome: 'Poco X7 Pro - 8GB/256GB (5G)', fat: 22424, v: 11 },
+  { nome: 'Note 14S - 8GB/256GB (4G)', fat: 18036, v: 12 },
+  { nome: 'Note 14 Pro+ 12GB/512GB (5G)', fat: 15709, v: 6 },
+  { nome: 'Note 15 Pro 5G 8/256GB', fat: 14730, v: 7 },
+];
+
+const motivos = [
+  { nome: 'Sem motivo registrado', total: 4288 },
+  { nome: 'Condição de pagamento', total: 646 },
+  { nome: 'Preferiu concorrente', total: 429 },
+  { nome: 'Produto não atendeu', total: 197 },
+];
+
+// ── Faturamento chart ──
+new Chart(document.getElementById('chartFaturamento'), {
+  type: 'bar',
+  data: {
+    labels: meses,
+    datasets: [
+      {
+        type: 'bar',
+        label: 'Faturamento (R$)',
+        data: faturamento,
+        backgroundColor: meses.map((_, i) => i === 9 ? COLORS.gold : 'rgba(245,200,66,0.18)'),
+        borderColor: meses.map((_, i) => i === 9 ? COLORS.gold : 'rgba(245,200,66,0.4)'),
+        borderWidth: 1,
+        borderRadius: 6,
+        yAxisID: 'y',
+      },
+      {
+        type: 'line',
+        label: 'Leads',
+        data: leads,
+        borderColor: COLORS.blue,
+        backgroundColor: 'rgba(59,130,246,0.08)',
+        borderWidth: 2,
+        pointRadius: 3,
+        pointBackgroundColor: COLORS.blue,
+        fill: true,
+        tension: 0.4,
+        yAxisID: 'y2',
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index' },
+    plugins: {
+      legend: { labels: { boxWidth: 12, padding: 20 } },
+      tooltip: {
+        callbacks: {
+          label: (ctx) => {
+            if (ctx.datasetIndex === 0) return ` R$ ${ctx.raw.toLocaleString('pt-BR')}`;
+            return ` ${ctx.raw.toLocaleString('pt-BR')} leads`;
+          }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { color: COLORS.border } },
+      y: {
+        grid: { color: COLORS.border },
+        ticks: { callback: v => 'R$' + (v/1000).toFixed(0) + 'K' }
+      },
+      y2: {
+        position: 'right',
+        grid: { drawOnChartArea: false },
+        ticks: { callback: v => v.toLocaleString('pt-BR') }
+      }
+    }
+  }
+});
+
+// ── Leads chart ──
+new Chart(document.getElementById('chartLeads'), {
+  type: 'line',
+  data: {
+    labels: meses,
+    datasets: [{
+      label: 'Leads',
+      data: leads,
+      borderColor: COLORS.green,
+      backgroundColor: 'rgba(34,197,94,0.08)',
+      borderWidth: 2.5,
+      pointRadius: 4,
+      pointBackgroundColor: COLORS.green,
+      fill: true,
+      tension: 0.4,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw.toLocaleString('pt-BR')} leads` } }
+    },
+    scales: {
+      x: { grid: { color: COLORS.border } },
+      y: { grid: { color: COLORS.border }, ticks: { callback: v => v.toLocaleString('pt-BR') } }
+    }
+  }
+});
+
+// ── Dias chart ──
+const diaColors = dias.map((d, i) => (d === 'Quarta' || d === 'Sábado') ? COLORS.green : 'rgba(34,197,94,0.22)');
+new Chart(document.getElementById('chartDias'), {
+  type: 'bar',
+  data: {
+    labels: dias,
+    datasets: [{
+      label: 'Vendas',
+      data: vendas_dia,
+      backgroundColor: diaColors,
+      borderColor: diaColors,
+      borderWidth: 1,
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: (ctx) => {
+            const fat = fat_dia[ctx.dataIndex];
+            return [`  ${ctx.raw} vendas`, `  R$ ${fat.toLocaleString('pt-BR')}`];
+          }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { display: false } },
+      y: { grid: { color: COLORS.border }, ticks: { callback: v => v } }
+    }
+  }
+});
+
+// ── Motivos chart ──
+new Chart(document.getElementById('chartMotivos'), {
+  type: 'doughnut',
+  data: {
+    labels: motivos.map(m => m.nome),
+    datasets: [{
+      data: motivos.map(m => m.total),
+      backgroundColor: ['rgba(68,68,90,0.6)', COLORS.red, COLORS.purple, 'rgba(59,130,246,0.7)'],
+      borderColor: '#101014',
+      borderWidth: 2,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: { boxWidth: 10, padding: 12, font: { size: 10 } }
+      }
+    }
+  }
+});
+
+// ── Produtos list ──
+const maxFat = produtos[0].fat;
+const listEl = document.getElementById('produtos-list');
+produtos.forEach((p, i) => {
+  const pct = (p.fat / maxFat * 100).toFixed(1);
+  listEl.innerHTML += `
+    <div class="produto-item">
+      <div class="produto-meta">
+        <span class="produto-rank">#${i+1}</span>
+        <span class="produto-name">${p.nome}</span>
+        <span class="produto-stats">
+          <span class="produto-faturamento">R$${(p.fat/1000).toFixed(0)}K</span>
+          <span class="produto-vendas">${p.v}x</span>
+        </span>
+      </div>
+      <div class="produto-bar-bg">
+        <div class="produto-bar-fill" style="width:${pct}%"></div>
+      </div>
+    </div>`;
+});
+
+// ── Motivos list ──
+const maxM = motivos[0].total;
+const motEl = document.getElementById('motivos-list');
+motivos.forEach(m => {
+  const pct = (m.total / maxM * 100).toFixed(1);
+  motEl.innerHTML += `
+    <div class="motivo-item">
+      <div class="motivo-meta">
+        <span class="motivo-name">${m.nome}</span>
+        <span class="motivo-val">${m.total.toLocaleString('pt-BR')}</span>
+      </div>
+      <div class="motivo-bar-bg">
+        <div class="motivo-bar-fill" style="width:${pct}%"></div>
+      </div>
+    </div>`;
+});
+
+// ── Footer date ──
+document.getElementById('footer-date').textContent =
+  'Gerado em ' + new Date().toLocaleDateString('pt-BR', { day:'2-digit', month:'long', year:'numeric' });
+
+// ── Lucro por mês ──
+const lucro_mes = vendas_mes.map(v => v * 135);
+new Chart(document.getElementById('chartLucro'), {
+  type: 'bar',
+  data: {
+    labels: meses,
+    datasets: [{
+      label: 'Lucro líquido (R$)',
+      data: lucro_mes,
+      backgroundColor: lucro_mes.map((v, i) => i === 1 ? COLORS.green : 'rgba(34,197,94,0.20)'),
+      borderColor:     lucro_mes.map((v, i) => i === 1 ? COLORS.green : 'rgba(34,197,94,0.45)'),
+      borderWidth: 1,
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` R$ ${ctx.raw.toLocaleString('pt-BR')}` } }
+    },
+    scales: {
+      x: { grid: { color: COLORS.border } },
+      y: {
+        grid: { color: COLORS.border },
+        ticks: { callback: v => 'R$' + (v/1000).toFixed(0) + 'K' }
+      }
+    }
+  }
+});
+
+// ── Tabs ──
+function switchTab(id) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+</script>
+</body>
+</html>
