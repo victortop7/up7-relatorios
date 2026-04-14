@@ -5,4 +5,4 @@ pages_build_output_dir = "."
 [[d1_databases]]
 binding = "DB"
 database_name = "up7-relatorios-db"
-database_id = "COLE_O_ID_AQUI"
+database_id = "bc196efc-4ca4-4b00-bf7d-8e34cc9eacf7"
