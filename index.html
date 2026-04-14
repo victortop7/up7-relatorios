@@ -1175,6 +1175,8 @@ function processJSON(text) {
 function goBack() {
   document.getElementById('screen-report').style.display = 'none';
   document.getElementById('screen-upload').style.display = 'flex';
+  document.getElementById('screen-upload').style.flexDirection = 'column';
+  document.getElementById('screen-upload').style.alignItems = 'center';
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelector('#tab-performance').classList.add('active');
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -1685,7 +1687,7 @@ function showUploadScreen(user) {
     if (el) el.style.display = 'none';
   });
   const u = document.getElementById('screen-upload');
-  if (u) u.style.display = 'block';
+  if (u) u.style.display = 'flex';
   const nameEl = document.getElementById('topbar-username');
   if (nameEl && user) nameEl.textContent = user.name;
 }
